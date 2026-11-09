@@ -1,0 +1,63 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "mmorpgcore"
+version = "1.0.1"
+displayName = "MMORPG Core"
+description = '''
+RPG 核心框架：種族 + 職業 + 自由配點 + 熟練度 + 動態怪物等級。
+透過 Data Attachments / Tags / Attribute 與第三方模組連動。
+'''
+
+[[dependencies.mmorpgcore]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mmorpgcore]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+# ---------- 必要前置：apothic_attributes / irons_spellbooks / ars_nouveau ----------
+# ---------- 選配前置：apotheosis / farmersdelight (未安裝也不會崩潰) ----------
+[[dependencies.mmorpgcore]]
+modId = "apothic_attributes"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.mmorpgcore]]
+modId = "apotheosis"
+type = "optional"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.mmorpgcore]]
+modId = "irons_spellbooks"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.mmorpgcore]]
+modId = "ars_nouveau"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.mmorpgcore]]
+modId = "farmersdelight"
+type = "optional"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"

@@ -1,0 +1,489 @@
+package com.mmorpgcore.event;
+
+import com.mmorpgcore.MmorpgCore;
+import com.mmorpgcore.config.ConfigManager;
+import com.mmorpgcore.config.RpgMobSetting;
+import com.mmorpgcore.config.RpgSetting;
+import com.mmorpgcore.data.MobLevelData;
+import com.mmorpgcore.data.ModAttachments;
+import com.mmorpgcore.data.PlayerRpgData;
+import com.mmorpgcore.logic.MobScaling;
+import com.mmorpgcore.logic.RpgService;
+import com.mmorpgcore.network.ModPayloads;
+import com.mmorpgcore.util.AttributeUpdater;
+import com.mmorpgcore.util.ModCompat;
+import com.mmorpgcore.util.RpgRules;
+import com.mmorpgcore.util.RpgRules.XpSource;
+import com.mmorpgcore.util.RpgSync;
+import com.mmorpgcore.util.RpgTags;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+/** 所有遊戲事件匯流排 (GAME bus) 的監聽器。數值一律從 RpgSetting / RpgMobSetting (設定檔) 讀取。 */
+@EventBusSubscriber(modid = MmorpgCore.MODID)
+public final class RpgEventHandlers {
+    private RpgEventHandlers() {}
+
+    // =====================================================================
+    // 1. 玩家生命週期：登入 / 重生 / 切換維度 → 重新套用屬性並同步
+    // =====================================================================
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            ModPayloads.sendSetting(sp); // 先送設定，客戶端面板才能正確顯示
+            AttributeUpdater.reapply(sp);
+            RpgSync.sync(sp);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            AttributeUpdater.reapply(sp);
+            if (!event.isEndConquered()) {
+                sp.setHealth(sp.getMaxHealth());
+            }
+            RpgSync.sync(sp);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            AttributeUpdater.reapply(sp);
+            RpgSync.sync(sp);
+        }
+    }
+
+    // =====================================================================
+    // 2. 飲食經驗：第一次 100%；重複吃是否給經驗、每次遞減多少，由設定檔決定
+    // =====================================================================
+    @SubscribeEvent
+    public static void onFoodFinish(LivingEntityUseItemEvent.Finish event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+
+        ItemStack stack = event.getItem();
+        FoodProperties food = stack.get(DataComponents.FOOD);
+        if (food == null) return;
+
+        RpgSetting s = RpgSetting.get();
+        String foodId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        PlayerRpgData data = RpgService.data(player);
+
+        int times = data.getEatCount(foodId); // 之前吃過幾次
+        double factor;
+        if (times == 0) {
+            factor = 1.0D;
+        } else if (!s.repeatFoodXp()) {
+            RpgService.actionBar(player, "§7已品嚐過的料理，無法獲得額外經驗");
+            return;
+        } else {
+            factor = Math.max(s.repeatFoodMinMultiplier(), 1.0D - s.repeatFoodDecay() * times);
+        }
+
+        data.markEaten(foodId);
+        if (factor <= 0.0D) {
+            RpgService.actionBar(player, "§7這道料理已經吃膩了，不再提供經驗");
+            RpgSync.sync(player);
+            return;
+        }
+
+        // 1.21.1：nutrition() = 飢餓值；saturation() 已是實際飽和度
+        double baseXp = s.foodXp(food.nutrition(), food.saturation()) * factor;
+        double gained = RpgService.grantXp(player, baseXp, XpSource.FOOD);
+        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
+
+        if (times == 0) {
+            RpgService.actionBar(player, String.format(
+                    "§6品嚐新料理！§f獲得 §a%.1f§f 點經驗值 §7(已解鎖美食圖鑑: %d 種)",
+                    gained, data.getEatenFoods().size()));
+        } else {
+            RpgService.actionBar(player, String.format(
+                    "§6再次品嚐 §7(第 %d 次，經驗 %.0f%%)§f 獲得 §a%.1f§f 點經驗值",
+                    times + 1, factor * 100.0D, gained));
+        }
+        RpgSync.sync(player);
+    }
+
+    // =====================================================================
+    // 3. 挖礦 / 農作物收成 (BreakEvent)
+    // =====================================================================
+    @SubscribeEvent
+    public static void onBlockBreak(BlockEvent.BreakEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)
+                || !RpgService.isRealPlayer(player) || player.isCreative()) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+
+        BlockState state = event.getState();
+        BlockPos pos = event.getPos();
+
+        if (RpgTags.isOre(state)) {
+            handleOre(player, level, state, pos);
+        } else if (isCropLike(state) && isMature(state)) {
+            rewardHarvest(player);
+        }
+    }
+
+    private static void handleOre(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
+        // Anti-Silk Touch Exploit：絲綢之觸且掉落「礦石方塊本身」→ 不給經驗
+        if (silkTouchYieldsBlock(player, level, state, pos)) {
+            RpgService.actionBar(player, "§7以絲綢之觸採集的礦石不提供挖礦經驗");
+            return;
+        }
+        RpgSetting s = RpgSetting.get();
+        double gained = RpgService.grantXp(player, s.miningXp(RpgTags.isRichOre(state)), XpSource.MINING);
+        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
+        RpgService.actionBar(player, String.format("§b挖礦 §f+§a%.1f §fXP", gained));
+        RpgSync.sync(player);
+    }
+
+    private static boolean silkTouchYieldsBlock(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
+        ItemStack tool = player.getMainHandItem();
+        Holder<Enchantment> silk = level.registryAccess()
+                .lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH);
+        if (EnchantmentHelper.getItemEnchantmentLevel(silk, tool) <= 0) return false;
+
+        Item self = state.getBlock().asItem();
+        for (ItemStack drop : Block.getDrops(state, level, pos, level.getBlockEntity(pos), player, tool)) {
+            if (drop.is(self)) return true;
+        }
+        return false;
+    }
+
+    private static void rewardHarvest(ServerPlayer player) {
+        RpgSetting s = RpgSetting.get();
+        double gained = RpgService.grantXp(player, s.farmingXp(), XpSource.FARMING);
+        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
+        RpgService.actionBar(player, String.format("§a收成 §f+§a%.1f §fXP", gained));
+        RpgSync.sync(player);
+    }
+
+    /** 農作物判定：原版 CropBlock / 地獄疙瘩 / 甜莓 / #minecraft:crops / Farmer's Delight 全部方塊。 */
+    private static boolean isCropLike(BlockState state) {
+        Block b = state.getBlock();
+        if (b instanceof CropBlock || b instanceof NetherWartBlock || b == Blocks.SWEET_BERRY_BUSH) return true;
+        if (state.is(BlockTags.CROPS)) return true;
+        return BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals(ModCompat.FARMERS_DELIGHT);
+    }
+
+    private static IntegerProperty findAgeProperty(BlockState state) {
+        for (Property<?> property : state.getProperties()) {
+            if (property instanceof IntegerProperty ip && ip.getName().equals("age")) return ip;
+        }
+        return null;
+    }
+
+    /** 防刷：必須 age == maxAge (100% 成熟) 才算收成。 */
+    private static boolean isMature(BlockState state) {
+        if (state.getBlock() instanceof CropBlock crop) return crop.isMaxAge(state);
+        IntegerProperty age = findAgeProperty(state);
+        if (age == null) return false;
+        return state.getValue(age) >= Collections.max(age.getPossibleValues());
+    }
+
+    // ---- 右鍵收成 (Farmer's Delight 番茄、甜莓叢等)：記錄點擊當下的成熟狀態，下一 tick 檢查是否被收成 ----
+    private record PendingHarvest(UUID playerId, ResourceKey<Level> dim, BlockPos pos, Block block,
+                                  IntegerProperty age, int ageBefore, int tick) {}
+
+    private static final List<PendingHarvest> PENDING = new ArrayList<>();
+
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+
+        BlockPos pos = event.getPos().immutable();
+        BlockState state = level.getBlockState(pos);
+        if (!isCropLike(state) || !isMature(state)) return;
+        IntegerProperty age = findAgeProperty(state);
+        if (age == null) return;
+        if (PENDING.size() > 256) return;
+
+        for (PendingHarvest p : PENDING) {
+            if (p.playerId().equals(player.getUUID()) && p.pos().equals(pos)) return;
+        }
+        PENDING.add(new PendingHarvest(player.getUUID(), level.dimension(), pos, state.getBlock(),
+                age, state.getValue(age), player.server.getTickCount()));
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (PENDING.isEmpty()) return;
+        MinecraftServer server = event.getServer();
+        int currentTick = server.getTickCount();
+
+        Iterator<PendingHarvest> it = PENDING.iterator();
+        while (it.hasNext()) {
+            PendingHarvest p = it.next();
+            if (p.tick() >= currentTick) continue; // 等到下一 tick 再判斷
+            it.remove();
+
+            ServerLevel level = server.getLevel(p.dim());
+            ServerPlayer player = server.getPlayerList().getPlayer(p.playerId());
+            if (level == null || player == null) continue;
+
+            BlockState now = level.getBlockState(p.pos());
+            boolean harvested = !now.is(p.block())
+                    || (now.hasProperty(p.age()) && now.getValue(p.age()) < p.ageBefore());
+            if (harvested) rewardHarvest(player);
+        }
+    }
+
+    // =====================================================================
+    // 4. 動物繁殖 (農業經驗)
+    // =====================================================================
+    @SubscribeEvent
+    public static void onBabySpawn(BabyEntitySpawnEvent event) {
+        if (!(event.getCausedByPlayer() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (event.getChild() == null) return;
+
+        RpgSetting s = RpgSetting.get();
+        double gained = RpgService.grantXp(player, s.breedingXp(), XpSource.FARMING);
+        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
+        RpgService.actionBar(player, String.format("§a畜牧 §f+§a%.1f §fXP", gained));
+        RpgSync.sync(player);
+    }
+
+    // =====================================================================
+    // 5. 戰鬥經驗 (擊殺敵對生物；非敵對但有等級的生物是否給經驗由 mob_setting 決定)
+    // =====================================================================
+    @SubscribeEvent
+    public static void onLivingDeath(LivingDeathEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) return;
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+
+        boolean leveled = victim.hasData(ModAttachments.MOB_DATA)
+                && victim.getData(ModAttachments.MOB_DATA).isInitialized();
+        boolean hostile = victim instanceof Enemy;
+        if (!hostile && !(leveled && ConfigManager.mob().nonHostileGivesXp())) return;
+
+        int mobLevel = leveled ? victim.getData(ModAttachments.MOB_DATA).getLevel() : 1;
+        double baseHealth = victim.getAttributeBaseValue(Attributes.MAX_HEALTH); // 不含等級加成的基礎血量
+        double baseXp = RpgSetting.get().combatXp(baseHealth, mobLevel, RpgService.data(player).getLevel());
+
+        double gained = RpgService.grantXp(player, baseXp, XpSource.COMBAT);
+        RpgService.actionBar(player, String.format("§c擊殺 §f+§a%.1f §fXP", gained));
+        RpgSync.sync(player);
+    }
+
+    // =====================================================================
+    // 6. 怪物動態等級
+    // =====================================================================
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        if (!(event.getEntity() instanceof Mob mob)) return;
+
+        RpgMobSetting ms = ConfigManager.mob();
+        if (!ms.enabled() || !ms.isMobEnabled(mob.getType())) return; // 沒啟用就不掛資料
+
+        MobLevelData mobData = mob.getData(ModAttachments.MOB_DATA);
+        if (mobData.isInitialized()) return; // 防重載疊加：已初始化絕不重骰 / 重複加血
+
+        Level level = event.getLevel();
+        // true = 把創造模式玩家也納入搜尋；旁觀者仍被排除
+        Player nearest = level.getNearestPlayer(mob.getX(), mob.getY(), mob.getZ(), ms.scanRadius(), true);
+
+        int mobLevel;
+        int playerLevel = -1;
+        if (nearest != null) {
+            playerLevel = RpgService.data(nearest).getLevel();
+            mobLevel = playerLevel + mob.getRandom().nextIntBetweenInclusive(ms.offsetMin(), ms.offsetMax());
+        } else {
+            BlockPos spawn = level.getSharedSpawnPos();
+            double dist = Math.sqrt(mob.blockPosition().distSqr(spawn));
+            mobLevel = ms.minLevel() + (int) (dist / ms.noPlayerDistPerLevel())
+                    + mob.getRandom().nextInt(ms.noPlayerRandomExtra() + 1);
+        }
+        mobLevel = Mth.clamp(mobLevel, ms.minLevel(), ms.maxLevel());
+
+        mobData.setLevel(mobLevel);
+        mobData.setInitialized(true);
+
+        MobScaling.apply(mob, mobLevel, ms);
+        if (ms.showName()) applyMobName(mob, mobLevel, playerLevel, ms.dangerousDiff());
+    }
+
+    /** 頭頂等級名稱：高於附近玩家指定等級以上顯示紅色。已有自訂名稱 (名牌) 或 Boss 不覆蓋。 */
+    private static void applyMobName(Mob mob, int mobLevel, int nearestPlayerLevel, int dangerousDiff) {
+        if (mob.hasCustomName() || mob.getType().is(RpgTags.BOSSES)) return;
+
+        boolean dangerous = nearestPlayerLevel > 0 && mobLevel >= nearestPlayerLevel + dangerousDiff;
+        MutableComponent name = Component.literal("[").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal("Lv." + mobLevel)
+                        .withStyle(dangerous ? ChatFormatting.RED : ChatFormatting.YELLOW))
+                .append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
+                .append(mob.getType().getDescription().copy().withStyle(ChatFormatting.WHITE));
+        mob.setCustomName(name);
+        mob.setCustomNameVisible(true);
+    }
+
+    // =====================================================================
+    // 7. 傷害攔截：各類傷害加成 (屬性點 / 種族 / 熟練度 / 職業) 全部來自設定檔
+    // =====================================================================
+    private enum DamageKind { MELEE, RANGED, MAGIC, NONE }
+
+    @SubscribeEvent
+    public static void onDamagePre(LivingDamageEvent.Pre event) {
+        DamageSource source = event.getSource();
+        if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (event.getEntity() == player) return; // 不放大自傷
+
+        RpgSetting s = RpgSetting.get();
+        PlayerRpgData data = RpgService.data(player);
+        double multiplier = 1.0D;
+
+        switch (classify(source, player)) {
+            case MAGIC -> multiplier = (1.0D + s.virtualBonus(data, "magic_damage")
+                    + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC))
+                    * s.magicMultiplier(data.getPlayerClass());
+            case MELEE -> multiplier = 1.0D + s.virtualBonus(data, "melee_damage")
+                    + data.getProficiencyLevel(RpgRules.MELEE) * s.profBonusPerLevel(RpgRules.MELEE);
+            case RANGED -> multiplier = 1.0D + s.virtualBonus(data, "ranged_damage")
+                    + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED);
+            case NONE -> { }
+        }
+
+        // 夜間 / 地底額外加成 (預設只有惡魔)
+        double night = s.virtualBonus(data, "night_damage");
+        if (night != 0.0D && isNightOrUnderground(player)) {
+            multiplier *= 1.0D + night;
+        }
+
+        if (multiplier != 1.0D) {
+            event.setNewDamage((float) (event.getNewDamage() * Math.max(0.0D, multiplier)));
+        }
+    }
+
+    /** 傷害「實際造成後」才給熟練度與生命偷取，避免無效攻擊刷熟練度。 */
+    @SubscribeEvent
+    public static void onDamagePost(LivingDamageEvent.Post event) {
+        DamageSource source = event.getSource();
+        if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (event.getEntity() == player) return;
+
+        RpgSetting s = RpgSetting.get();
+        boolean leveled = switch (classify(source, player)) {
+            case MELEE -> RpgService.addProficiency(player, RpgRules.MELEE, s.profExpPerHit(RpgRules.MELEE));
+            case RANGED -> RpgService.addProficiency(player, RpgRules.RANGED, s.profExpPerHit(RpgRules.RANGED));
+            case MAGIC -> RpgService.addProficiency(player, RpgRules.MAGIC, s.profExpPerHit(RpgRules.MAGIC));
+            case NONE -> false;
+        };
+        if (leveled) RpgSync.sync(player);
+
+        // 生命偷取：有 Apothic Attributes 時由它的屬性處理 (種族設定檔已加上該屬性)，否則在此手動回血
+        double steal = s.virtualBonus(RpgService.data(player), "life_steal");
+        if (steal > 0.0D && ModCompat.lifeSteal().isEmpty()) {
+            float heal = (float) (event.getNewDamage() * steal);
+            if (heal > 0.0F) player.heal(heal);
+        }
+    }
+
+    private static DamageKind classify(DamageSource source, ServerPlayer player) {
+        if (isMagic(source)) return DamageKind.MAGIC;
+
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof AbstractArrow
+                || (direct instanceof Projectile && holdsRangedWeapon(player))) {
+            return DamageKind.RANGED;
+        }
+        if (direct == player && RpgTags.isMeleeWeapon(player.getMainHandItem())) {
+            return DamageKind.MELEE;
+        }
+        return DamageKind.NONE;
+    }
+
+    private static boolean holdsRangedWeapon(Player player) {
+        return RpgTags.isRangedWeapon(player.getMainHandItem()) || RpgTags.isRangedWeapon(player.getOffhandItem());
+    }
+
+    /** 魔法傷害多重判定 (滿足任一即成立)：Tag / Ars Nouveau / Iron's Spells 命名空間 / 路徑關鍵字。 */
+    private static boolean isMagic(DamageSource source) {
+        if (source.is(DamageTypeTags.WITCH_RESISTANT_TO)
+                || source.is(RpgTags.C_IS_MAGIC)
+                || source.is(RpgTags.NEO_IS_MAGIC)) {
+            return true;
+        }
+        Optional<ResourceKey<DamageType>> key = source.typeHolder().unwrapKey();
+        if (key.isEmpty()) return false;
+
+        ResourceLocation id = key.get().location();
+        String ns = id.getNamespace();
+        if (ns.equals(ModCompat.ARS_NOUVEAU) || ns.equals(ModCompat.IRONS_SPELLBOOKS)) return true;
+
+        String path = id.getPath();
+        return path.contains("magic") || path.contains("spell")
+                || path.contains("indirect_magic") || path.contains("thorns");
+    }
+
+    private static boolean isNightOrUnderground(ServerPlayer player) {
+        Level level = player.level();
+        BlockPos pos = player.blockPosition();
+
+        boolean night = false;
+        if (level.dimensionType().hasSkyLight() && !level.dimensionType().hasFixedTime()) {
+            long t = level.getDayTime() % 24000L;
+            night = t >= 13000L && t < 23000L;
+        }
+        boolean underground = !level.canSeeSky(pos) && pos.getY() < level.getSeaLevel() - 8;
+        return night || underground;
+    }
+}

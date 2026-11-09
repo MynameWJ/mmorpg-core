@@ -1,0 +1,29 @@
+package com.mmorpgcore;
+
+import com.mmorpgcore.config.ConfigManager;
+import com.mmorpgcore.data.ModAttachments;
+import com.mmorpgcore.item.ModItems;
+import com.mmorpgcore.network.ModPayloads;
+import com.mmorpgcore.util.RpgSync;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+
+@Mod(MmorpgCore.MODID)
+public class MmorpgCore {
+    public static final String MODID = "mmorpgcore";
+
+    public MmorpgCore(IEventBus modEventBus) {
+        ModAttachments.ATTACHMENTS.register(modEventBus);
+        ModItems.ITEMS.register(modEventBus);
+        ModItems.CREATIVE_TABS.register(modEventBus);
+        modEventBus.addListener(ModPayloads::register);   // 註冊網路封包
+        modEventBus.addListener(this::commonSetup);
+        RpgSync.setHandler(ModPayloads::sendSync);        // 掛上 S2C 同步
+    }
+
+    /** 此時所有模組的生物都已註冊完成，可以產生 config/mmorpg/ 下的設定檔與生物清單。 */
+    private void commonSetup(FMLCommonSetupEvent event) {
+        ConfigManager.loadAll();
+    }
+}
