@@ -20,10 +20,16 @@ public final class RpgRules {
     // 職業代碼
     public static final String WARRIOR = "WARRIOR";
     public static final String MAGE = "MAGE";
+    public static final String ARCHER = "ARCHER";
     public static final String CHEF = "CHEF";
     public static final String MINER = "MINER";
     public static final String FARMER = "FARMER";
-    public static final List<String> CLASSES = List.of(WARRIOR, MAGE, CHEF, MINER, FARMER);
+    /** 所有職業代碼。法師與弓箭手只會開放其中一個，實際可選的清單請用 RpgSetting.activeClasses()。 */
+    public static final List<String> CLASSES = List.of(WARRIOR, MAGE, ARCHER, CHEF, MINER, FARMER);
+
+    // 二選一的屬性：有魔法模組 = 智力，沒有 = 靈巧
+    public static final String INT = "INT";
+    public static final String DEX = "DEX";
 
     // 熟練度代碼 (順序與 setting.toml 的預設值順序一致)
     public static final String MELEE = "MELEE";

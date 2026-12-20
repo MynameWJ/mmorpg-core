@@ -82,6 +82,7 @@ public final class ModCommands {
         ConfigManager.loadAll();
         for (ServerPlayer p : src.getServer().getPlayerList().getPlayers()) {
             ModPayloads.sendSetting(p);
+            RpgService.migrateMode(p);
             AttributeUpdater.reapply(p);
             RpgSync.sync(p);
         }

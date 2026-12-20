@@ -49,7 +49,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -72,6 +77,8 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -87,6 +94,7 @@ public final class RpgEventHandlers {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
             ModPayloads.sendSetting(sp); // 先送設定，客戶端面板才能正確顯示
+            RpgService.migrateMode(sp);  // 魔法模組有增減時，轉換法師 / 弓箭手
             AttributeUpdater.reapply(sp);
             RpgSync.sync(sp);
         }
@@ -123,6 +131,9 @@ public final class RpgEventHandlers {
         if (food == null) return;
 
         RpgSetting s = RpgSetting.get();
+        double extraHeal = s.virtualBonus(RpgService.data(player), "food_heal"); // 廚師特色：每次都生效
+        if (extraHeal > 0.0D) player.heal((float) extraHeal);
+
         String foodId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         PlayerRpgData data = RpgService.data(player);
 
@@ -212,6 +223,34 @@ public final class RpgEventHandlers {
         RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
         RpgService.actionBar(player, String.format("§a收成 §f+§a%.1f §fXP", gained));
         RpgSync.sync(player);
+    }
+
+    /** 農夫特色：破壞成熟作物時，有機率讓掉落物加倍。 */
+    @SubscribeEvent
+    public static void onBlockDrops(BlockDropsEvent event) {
+        if (!(event.getBreaker() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (!isCropLike(event.getState()) || !isMature(event.getState())) return;
+        double chance = RpgSetting.get().virtualBonus(RpgService.data(player), "double_harvest");
+        if (chance <= 0.0D || player.getRandom().nextDouble() >= chance) return;
+
+        for (ItemEntity drop : List.copyOf(event.getDrops())) {
+            ItemEntity extra = new ItemEntity(event.getLevel(), drop.getX(), drop.getY(), drop.getZ(), drop.getItem().copy());
+            extra.setDefaultPickUpDelay();
+            event.getDrops().add(extra);
+        }
+    }
+
+    /** 拉弓速度 (弓與弩)：兩端都會執行，所以拉弓動畫也會同步變快。 */
+    @SubscribeEvent
+    public static void onDrawBow(LivingEntityUseItemEvent.Tick event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        Item item = event.getItem().getItem();
+        if (!(item instanceof BowItem) && !(item instanceof CrossbowItem)) return;
+        double speed = RpgSetting.get().virtualBonus(RpgService.data(player), "draw_speed");
+        if (speed <= 0.0D) return;
+        int t = player.tickCount;
+        int extra = (int) (Math.floor((t + 1) * speed) - Math.floor(t * speed));
+        if (extra > 0) event.setDuration(event.getDuration() - extra);
     }
 
     /** 農作物判定：原版 CropBlock / 地獄疙瘩 / 甜莓 / #minecraft:crops / Farmer's Delight 全部方塊。 */
@@ -390,8 +429,9 @@ public final class RpgEventHandlers {
         RpgSetting s = RpgSetting.get();
         PlayerRpgData data = RpgService.data(player);
         double multiplier = 1.0D;
+        DamageKind kind = classify(source, player);
 
-        switch (classify(source, player)) {
+        switch (kind) {
             case MAGIC -> multiplier = (1.0D + s.virtualBonus(data, "magic_damage")
                     + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC))
                     * s.magicMultiplier(data.getPlayerClass());
@@ -408,8 +448,35 @@ public final class RpgEventHandlers {
             multiplier *= 1.0D + night;
         }
 
+        // 內建暴擊：只有沒安裝 Apothic Attributes 時才由本模組處理，基礎值與它相同 (5% 機率、1.5 倍)
+        if (kind != DamageKind.NONE && !ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES)
+                && player.getRandom().nextDouble() < 0.05D + s.bonus(data, ModCompat.CRIT_CHANCE)) {
+            multiplier *= 1.5D + s.bonus(data, ModCompat.CRIT_DAMAGE);
+            player.crit(event.getEntity());
+            player.level().playSound(null, event.getEntity().blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT,
+                    SoundSource.PLAYERS, 1.0F, 1.0F);
+        }
+
         if (multiplier != 1.0D) {
             event.setNewDamage((float) (event.getNewDamage() * Math.max(0.0D, multiplier)));
+        }
+    }
+
+    /** 內建閃避：同樣只在沒安裝 Apothic Attributes 時生效。 */
+    @SubscribeEvent
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        if (ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES)) return;
+        DamageSource source = event.getSource();
+        if (source.getDirectEntity() == null || source.getEntity() == player
+                || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || source.is(DamageTypeTags.IS_EXPLOSION)) return;
+
+        double chance = RpgSetting.get().bonus(RpgService.data(player), ModCompat.DODGE_CHANCE);
+        if (chance > 0.0D && player.getRandom().nextDouble() < chance) {
+            event.setCanceled(true);
+            RpgService.actionBar(player, "§b閃避！");
+            player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
+                    SoundSource.PLAYERS, 0.7F, 1.6F);
         }
     }
 

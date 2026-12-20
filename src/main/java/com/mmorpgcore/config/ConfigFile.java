@@ -134,6 +134,10 @@ public final class ConfigFile {
         data.computeIfAbsent(section, k -> new LinkedHashMap<>()).put(key, raw);
     }
 
+    public void remove(String section) {
+        data.remove(section);
+    }
+
     public Set<String> sections() {
         return Collections.unmodifiableSet(data.keySet());
     }

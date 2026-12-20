@@ -35,7 +35,21 @@ public final class SettingTemplate {
                 "  mmorpgcore:night_damage   夜間 / 地底時的傷害加成",
                 "  mmorpgcore:life_steal     生命偷取 (造成傷害的比例)",
                 "  mmorpgcore:xp_bonus       全經驗獲取加成",
+                "  mmorpgcore:draw_speed     弓與弩的拉弓速度加成",
+                "  mmorpgcore:double_harvest 破壞成熟作物時，掉落物加倍的機率",
+                "  mmorpgcore:food_heal      吃完食物額外回復的生命 (直接填生命值，2 = 一顆心)",
+                "",
+                "【沒裝 Apothic Attributes 也能用】暴擊率、暴擊傷害、閃避率會改由本模組自己計算。",
                 "");
+
+        // ------------------------------------------------------------ 法師 / 弓箭手
+        t.section("general").blank();
+        t.comment("法師與弓箭手只會出現其中一個，屬性的「智力」與「靈巧」也會跟著切換。",
+                "  auto   = 自動偵測：有安裝 Iron's Spells 或 Ars Nouveau 任一個 → 法師 + 智力；都沒有 → 弓箭手 + 靈巧 (預設)",
+                "  mage   = 強制使用法師",
+                "  archer = 強制使用弓箭手",
+                "切換後，舊角色的職業與已投入的點數會自動轉換，不會浪費。");
+        t.str("class_mode", "auto").blank();
 
         // ------------------------------------------------------------ 等級
         t.section("leveling").blank();
@@ -74,6 +88,9 @@ public final class SettingTemplate {
                 "irons_spellbooks:spell_power, 0.015, ADD_VALUE",
                 "ars_nouveau:ars_nouveau.perk.max_mana, 10.0, ADD_VALUE",
                 "ars_nouveau:ars_nouveau.perk.mana_regen, 0.05, ADD_VALUE");
+        stat(t, "DEX", "靈巧",
+                "mmorpgcore:ranged_damage, 0.03",
+                "mmorpgcore:draw_speed, 0.01, ADD_VALUE, 0.50");
         stat(t, "AGI", "敏捷",
                 "minecraft:generic.attack_speed, 0.015, ADD_VALUE",
                 "minecraft:generic.movement_speed, 0.002, ADD_VALUE, 0.05",
@@ -115,17 +132,29 @@ public final class SettingTemplate {
 
         // ------------------------------------------------------------ 職業
         t.comment("============================================================",
-                " 職業 (class)：經驗獲取倍率。職業代碼固定為 WARRIOR / MAGE / CHEF / MINER / FARMER，NONE = 尚未選擇",
+                " 職業 (class)：經驗獲取倍率。職業代碼固定為 WARRIOR / MAGE / ARCHER / CHEF / MINER / FARMER，NONE = 尚未選擇",
                 " xp_combat = 擊殺怪物　xp_food = 吃新料理　xp_mining = 挖礦　xp_farming = 收成與繁殖",
                 " magic_damage_multiplier = 魔法傷害最後再乘的倍率 (法師預設 1.15)",
+                " effects = 職業特色，選定後常駐生效 (格式與種族相同)",
                 "============================================================",
                 "");
         cls(t, "NONE", "未選擇", 0.5, 0.3, 0.5, 0.5, 1.0);
-        cls(t, "WARRIOR", "戰士", 1.2, 0.3, 0.5, 0.4, 1.0);
-        cls(t, "MAGE", "法師", 1.0, 0.3, 0.4, 0.4, 1.15);
-        cls(t, "CHEF", "廚師", 0.5, 0.8, 0.4, 0.6, 1.0);
-        cls(t, "MINER", "礦工", 0.8, 0.3, 1.2, 0.4, 1.0);
-        cls(t, "FARMER", "農夫", 0.5, 0.5, 0.4, 1.2, 1.0);
+        cls(t, "WARRIOR", "戰士", 1.2, 0.3, 0.5, 0.4, 1.0,
+                "mmorpgcore:melee_damage, 0.15",
+                "minecraft:generic.armor, 2.0, ADD_VALUE");
+        cls(t, "MAGE", "法師", 1.0, 0.3, 0.4, 0.4, 1.15,
+                "irons_spellbooks:max_mana, 20.0, ADD_VALUE",
+                "ars_nouveau:ars_nouveau.perk.max_mana, 20.0, ADD_VALUE");
+        cls(t, "ARCHER", "弓箭手", 1.0, 0.3, 0.4, 0.4, 1.0,
+                "mmorpgcore:ranged_damage, 0.15",
+                "mmorpgcore:draw_speed, 0.10");
+        cls(t, "CHEF", "廚師", 0.5, 0.8, 0.4, 0.6, 1.0,
+                "mmorpgcore:food_heal, 2.0",
+                "minecraft:generic.max_health, 2.0, ADD_VALUE");
+        cls(t, "MINER", "礦工", 0.8, 0.3, 1.2, 0.4, 1.0,
+                "minecraft:player.block_break_speed, 0.20, ADD_MULTIPLIED_BASE");
+        cls(t, "FARMER", "農夫", 0.5, 0.5, 0.4, 1.2, 1.0,
+                "mmorpgcore:double_harvest, 0.25");
 
         // ------------------------------------------------------------ 經驗來源
         t.comment("============================================================",
@@ -213,6 +242,7 @@ public final class SettingTemplate {
         advClass(t, "NONE");
         advClass(t, "WARRIOR");
         advClass(t, "MAGE");
+        advClass(t, "ARCHER");
         advClass(t, "CHEF");
         advClass(t, "MINER");
         advClass(t, "FARMER");
@@ -235,14 +265,17 @@ public final class SettingTemplate {
     }
 
     private static void cls(ConfigTemplate t, String id, String name,
-                            double combat, double food, double mining, double farming, double magic) {
+                            double combat, double food, double mining, double farming, double magic,
+                            String... effects) {
         t.section("class." + id);
         t.str("display_name", name);
         t.entry("xp_combat", String.valueOf(combat));
         t.entry("xp_food", String.valueOf(food));
         t.entry("xp_mining", String.valueOf(mining));
         t.entry("xp_farming", String.valueOf(farming));
-        t.entry("magic_damage_multiplier", String.valueOf(magic)).blank();
+        t.entry("magic_damage_multiplier", String.valueOf(magic));
+        if (effects.length == 0) t.entry("effects", "[]").blank();
+        else t.list("effects", effects).blank();
     }
 
     private static void advClass(ConfigTemplate t, String id) {

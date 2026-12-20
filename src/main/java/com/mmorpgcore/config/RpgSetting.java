@@ -1,6 +1,7 @@
 package com.mmorpgcore.config;
 
 import com.mmorpgcore.data.PlayerRpgData;
+import com.mmorpgcore.util.ModCompat;
 import com.mmorpgcore.util.RpgRules;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
@@ -23,7 +24,8 @@ public final class RpgSetting {
     public record RaceDef(String id, String displayName, List<Effect> effects) {}
 
     public record ClassDef(String id, String displayName, double xpCombat, double xpFood, double xpMining,
-                           double xpFarming, double magicMultiplier, int customMaxLevel, double[] customXpTable) {
+                           double xpFarming, double magicMultiplier, int customMaxLevel, double[] customXpTable,
+                           List<Effect> effects) {
         public double multiplier(RpgRules.XpSource source) {
             return switch (source) {
                 case COMBAT -> xpCombat;
@@ -51,6 +53,7 @@ public final class RpgSetting {
     }
 
     // ------------------------------------------------------------------ 資料
+    private boolean magicMode;
     private int maxLevel = 60;
     private Expr xpExpr;
     private double[] xpTable;
@@ -80,11 +83,42 @@ public final class RpgSetting {
     private final Map<String, Double> profBonus = new HashMap<>();
     private final Map<String, Double> percentAttrs = new HashMap<>();
 
+    static final String RUNTIME = "runtime";
+
     private RpgSetting() {}
+
+    /** true = 法師 + 智力；false = 弓箭手 + 靈巧。 */
+    public boolean magicMode() { return magicMode; }
+
+    public boolean isActiveClass(String id) {
+        if (RpgRules.MAGE.equals(id)) return magicMode;
+        if (RpgRules.ARCHER.equals(id)) return !magicMode;
+        return RpgRules.isValidClass(id);
+    }
+
+    /** 目前可以選擇的職業。 */
+    public List<String> activeClasses() {
+        return RpgRules.CLASSES.stream().filter(this::isActiveClass).toList();
+    }
+
+    /** 目前有用的熟練度 (沒有魔法模組時隱藏魔法熟練度)。 */
+    public List<String> activeProfs() {
+        return RpgRules.PROFS.stream().filter(p -> magicMode || !RpgRules.MAGIC.equals(p)).toList();
+    }
 
     // ------------------------------------------------------------------ 解析
     public static RpgSetting parse(ConfigFile f) {
         RpgSetting s = new RpgSetting();
+
+        // ---- 法師 / 弓箭手 二選一 ----
+        // 客戶端收到的內容帶有 [runtime] magic_mode (伺服器的判斷結果)，以伺服器為準
+        s.magicMode = f.has(RUNTIME, "magic_mode")
+                ? f.getBool(RUNTIME, "magic_mode", false)
+                : switch (f.getString("general", "class_mode", "auto").trim().toLowerCase(Locale.ROOT)) {
+                    case "mage" -> true;
+                    case "archer" -> false;
+                    default -> ModCompat.magicInstalled();
+                };
 
         // ---- 等級 ----
         s.maxLevel = Math.max(1, f.getInt("leveling", "max_level", 60));
@@ -104,6 +138,9 @@ public final class RpgSetting {
 
         for (String raw : f.getStringList("stat_points", "stat_ids", List.of("STR", "INT", "AGI", "VIT"))) {
             String id = raw.trim().toUpperCase(Locale.ROOT);
+            // 智力與靈巧共用同一格：依模式自動替換，舊設定檔不用改
+            if (id.equals(RpgRules.INT) && !s.magicMode) id = RpgRules.DEX;
+            else if (id.equals(RpgRules.DEX) && s.magicMode) id = RpgRules.INT;
             if (id.isEmpty() || s.statMap.containsKey(id)) continue;
             String sec = "stat." + id;
             StatDef def = new StatDef(id, f.getString(sec, "display_name", id),
@@ -132,7 +169,8 @@ public final class RpgSetting {
                     f.getDouble(sec, "xp_combat", 1.0), f.getDouble(sec, "xp_food", 1.0),
                     f.getDouble(sec, "xp_mining", 1.0), f.getDouble(sec, "xp_farming", 1.0),
                     f.getDouble(sec, "magic_damage_multiplier", 1.0),
-                    cMax, table(cExpr, cMax, s.maxLevel)));
+                    cMax, table(cExpr, cMax, s.maxLevel),
+                    Effect.parseList(f.getStringList(sec, "effects", List.of()), "[" + sec + "]")));
         }
 
         // ---- 吃東西 ----
@@ -280,10 +318,14 @@ public final class RpgSetting {
         return classCustomEnabled;
     }
 
-    // ------------------------------------------------------------------ 特殊效果 (種族 + 屬性點加總)
+    // ------------------------------------------------------------------ 特殊效果 (種族 + 職業 + 屬性點加總)
     /** 例如 name = "magic_damage"：回傳該玩家所有來源加總的加成 (0.1 = +10%)。 */
     public double virtualBonus(PlayerRpgData data, String name) {
-        String id = Effect.VIRTUAL_PREFIX + name;
+        return bonus(data, Effect.VIRTUAL_PREFIX + name);
+    }
+
+    /** 同上，但直接指定完整 ID (例如內建暴擊用的 apothic_attributes:crit_chance)。 */
+    public double bonus(PlayerRpgData data, String id) {
         double sum = 0.0;
         for (StatDef st : stats) {
             int pts = data.getStat(st.id());
@@ -297,6 +339,9 @@ public final class RpgSetting {
             for (Effect e : race.effects()) {
                 if (e.attributeId().equals(id)) sum += e.totalFor(1.0);
             }
+        }
+        for (Effect e : classDef(data.getPlayerClass()).effects()) {
+            if (e.attributeId().equals(id)) sum += e.totalFor(1.0);
         }
         return sum;
     }

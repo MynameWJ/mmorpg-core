@@ -40,6 +40,12 @@ public final class AttributeUpdater {
             }
         }
 
+        // 職業特色：同樣直接套用
+        List<Effect> classEffects = setting.classDef(data.getPlayerClass()).effects();
+        for (int i = 0; i < classEffects.size(); i++) {
+            apply(player, classEffects.get(i), 1.0, "class/" + i);
+        }
+
         // 屬性點：效果數值 x 投入的點數
         for (RpgSetting.StatDef stat : setting.stats()) {
             int points = data.getStat(stat.id());
@@ -71,7 +77,7 @@ public final class AttributeUpdater {
         return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
     }
 
-    /** 清除本模組 race/ 與 stat/ 開頭的所有 modifier (含第三方模組屬性)。 */
+    /** 清除本模組 race/、class/ 與 stat/ 開頭的所有 modifier (含第三方模組屬性)。 */
     private static void clearOwnModifiers(LivingEntity entity) {
         for (Holder.Reference<Attribute> holder : BuiltInRegistries.ATTRIBUTE.holders().toList()) {
             AttributeInstance instance = entity.getAttribute(holder);
@@ -79,7 +85,7 @@ public final class AttributeUpdater {
             for (AttributeModifier modifier : List.copyOf(instance.getModifiers())) {
                 if (modifier.id().getNamespace().equals(MmorpgCore.MODID)) {
                     String path = modifier.id().getPath();
-                    if (path.startsWith("race/") || path.startsWith("stat/")) {
+                    if (path.startsWith("race/") || path.startsWith("class/") || path.startsWith("stat/")) {
                         instance.removeModifier(modifier.id());
                     }
                 }

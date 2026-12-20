@@ -19,7 +19,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ModPayloads {
     private ModPayloads() {}
 
-    public static final String PROTOCOL_VERSION = "2";
+    public static final String PROTOCOL_VERSION = "3";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -88,7 +88,7 @@ public final class ModPayloads {
 
             boolean valid = (needRace || needClass)
                     && RpgRules.isValidRace(newRace)
-                    && RpgRules.isValidClass(newClass);
+                    && RpgSetting.get().isActiveClass(newClass);
             if (!valid) {
                 RpgSync.sync(player);
                 return;

@@ -22,6 +22,21 @@ public final class ModCompat {
         return list != null && list.isLoaded(modId);
     }
 
+    /** 有安裝任一魔法模組 (鐵魔法 / Ars Nouveau)。 */
+    public static boolean magicInstalled() {
+        return isLoaded(IRONS_SPELLBOOKS) || isLoaded(ARS_NOUVEAU);
+    }
+
+    /** 沒安裝 Apothic Attributes 時，由本模組自行實作的屬性 (暴擊、閃避)。 */
+    public static boolean isBuiltInFallback(String attributeId) {
+        return !isLoaded(APOTHIC_ATTRIBUTES)
+                && (attributeId.equals(CRIT_CHANCE) || attributeId.equals(CRIT_DAMAGE) || attributeId.equals(DODGE_CHANCE));
+    }
+
+    public static final String CRIT_CHANCE = "apothic_attributes:crit_chance";
+    public static final String CRIT_DAMAGE = "apothic_attributes:crit_damage";
+    public static final String DODGE_CHANCE = "apothic_attributes:dodge_chance";
+
     /** 依 modId 與屬性路徑查找 Attribute Holder。 */
     public static Optional<Holder<Attribute>> attribute(String modId, String path) {
         if (!isLoaded(modId)) return Optional.empty();

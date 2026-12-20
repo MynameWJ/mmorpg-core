@@ -97,6 +97,35 @@ public final class RpgService {
         return false;
     }
 
+    /**
+     * 法師 / 智力 與 弓箭手 / 靈巧 互換：加裝或移除魔法模組後，舊角色的職業與點數會自動轉換。
+     * 登入與 /mmorpg reload 時呼叫。
+     */
+    public static void migrateMode(ServerPlayer player) {
+        RpgSetting s = RpgSetting.get();
+        PlayerRpgData d = data(player);
+        String oldClass = s.magicMode() ? RpgRules.ARCHER : RpgRules.MAGE;
+        String newClass = s.magicMode() ? RpgRules.MAGE : RpgRules.ARCHER;
+        String oldStat = s.magicMode() ? RpgRules.DEX : RpgRules.INT;
+        String newStat = s.magicMode() ? RpgRules.INT : RpgRules.DEX;
+
+        boolean changed = false;
+        if (oldClass.equals(d.getPlayerClass())) {
+            d.setPlayerClass(newClass);
+            changed = true;
+        }
+        int points = d.getStat(oldStat);
+        if (points > 0 && s.isValidStat(newStat)) {
+            d.addStat(newStat, points);
+            d.setStat(oldStat, 0);
+            changed = true;
+        }
+        if (changed) {
+            player.sendSystemMessage(Component.literal("§6[RPG] §f" + (s.magicMode() ? "偵測到魔法模組" : "沒有偵測到魔法模組")
+                    + "，原本的" + s.className(oldClass) + "路線已自動轉換為§a" + s.className(newClass) + "§f路線，點數完整保留"));
+        }
+    }
+
     /** /mmorpg setlevel：設定等級並重算點數 (若已花費點數超過應得點數，則退還全部配點)。 */
     public static void setLevel(ServerPlayer player, int level) {
         RpgSetting s = RpgSetting.get();

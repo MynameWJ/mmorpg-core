@@ -48,7 +48,11 @@ public final class ConfigManager {
         }
         ConfigFile merged = template.defaults();
         merged.overlay(existing);
-        RpgSetting.set(RpgSetting.parse(merged));
+        merged.remove(RpgSetting.RUNTIME);
+        RpgSetting parsed = RpgSetting.parse(merged);
+        RpgSetting.set(parsed);
+        LOGGER.info("[MMORPG Core] 職業模式：{}", parsed.magicMode() ? "法師 + 智力" : "弓箭手 + 靈巧");
+        merged.put(RpgSetting.RUNTIME, "magic_mode", String.valueOf(parsed.magicMode())); // 讓客戶端與伺服器一致
         settingText = merged.serialize();
     }
 

@@ -54,6 +54,6 @@
   "mmorpgcore.attr.irons_spellbooks.evocation_spell_power": "喚術法術強度",
   "mmorpgcore.attr.irons_spellbooks.nature_spell_power": "自然法術強度",
   "mmorpgcore.attr.irons_spellbooks.eldritch_spell_power": "異界法術強度",
-  "mmorpgcore.attr.ars_nouveau.ars_nouveau.perk.max_mana": "最大魔力",
-  "mmorpgcore.attr.ars_nouveau.ars_nouveau.perk.mana_regen": "魔力回復"
+  "mmorpgcore.attr.ars_nouveau.ars_nouveau.perk.max_mana": "Ars 最大魔力",
+  "mmorpgcore.attr.ars_nouveau.ars_nouveau.perk.mana_regen": "Ars 魔力回復"
 }

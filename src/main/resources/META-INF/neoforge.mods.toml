@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "mmorpgcore"
-version = "1.0.1"
+version = "${mod_version}"
 displayName = "MMORPG Core"
 description = '''
 RPG 核心框架：種族 + 職業 + 自由配點 + 熟練度 + 動態怪物等級。
@@ -25,11 +25,11 @@ versionRange = "[1.21.1]"
 ordering = "NONE"
 side = "BOTH"
 
-# ---------- 必要前置：apothic_attributes / irons_spellbooks / ars_nouveau ----------
-# ---------- 選配前置：apotheosis / farmersdelight (未安裝也不會崩潰) ----------
+# ---------- 以下全部是選配：沒安裝也能玩 ----------
+# irons_spellbooks / ars_nouveau 任一有裝 → 法師 + 智力；都沒裝 → 弓箭手 + 靈巧
 [[dependencies.mmorpgcore]]
 modId = "apothic_attributes"
-type = "required"
+type = "optional"
 versionRange = "[0,)"
 ordering = "AFTER"
 side = "BOTH"
@@ -43,14 +43,14 @@ side = "BOTH"
 
 [[dependencies.mmorpgcore]]
 modId = "irons_spellbooks"
-type = "required"
+type = "optional"
 versionRange = "[0,)"
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.mmorpgcore]]
 modId = "ars_nouveau"
-type = "required"
+type = "optional"
 versionRange = "[0,)"
 ordering = "AFTER"
 side = "BOTH"
