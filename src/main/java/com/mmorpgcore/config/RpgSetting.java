@@ -70,6 +70,7 @@ public final class RpgSetting {
     private double repeatFoodDecay;
     private double repeatFoodMin;
 
+    private double lifeXpPerLevel;
     private double miningXp;
     private double miningRichXp;
     private double farmingXp;
@@ -179,6 +180,7 @@ public final class RpgSetting {
         s.repeatFoodMin = Math.max(0.0, f.getDouble("advanced", "repeat_food_min_multiplier", 0.0));
 
         // ---- 經驗來源 ----
+        s.lifeXpPerLevel = Math.max(0.0, f.getDouble("xp_sources", "life_xp_per_level", 0.05));
         s.miningXp = f.getDouble("xp_sources", "mining_xp", 12.0);
         s.miningRichXp = f.getDouble("xp_sources", "mining_rich_xp", 18.0);
         s.farmingXp = f.getDouble("xp_sources", "farming_xp", 10.0);
@@ -353,6 +355,7 @@ public final class RpgSetting {
 
     // ------------------------------------------------------------------ 經驗來源
     public double miningXp(boolean rich) { return rich ? miningRichXp : miningXp; }
+    public double lifeXpPerLevel() { return lifeXpPerLevel; }
     public double farmingXp() { return farmingXp; }
     public double breedingXp() { return breedingXp; }
 

@@ -41,7 +41,7 @@ public final class ModPayloads {
         PacketDistributor.sendToPlayer(player, new SyncPlayerRpgDataPayload(snapshot));
     }
 
-    /** 發送 setting.toml 內容給玩家 (登入時、/mmorpg reload 時)。 */
+    /** 發送 setting.toml 內容給玩家 (登入時、/rpg reload 時)。 */
     public static void sendSetting(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new SyncSettingPayload(ConfigManager.settingText()));
     }

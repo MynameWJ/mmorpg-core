@@ -99,7 +99,7 @@ public final class RpgService {
 
     /**
      * 法師 / 智力 與 弓箭手 / 靈巧 互換：加裝或移除魔法模組後，舊角色的職業與點數會自動轉換。
-     * 登入與 /mmorpg reload 時呼叫。
+     * 登入與 /rpg reload 時呼叫。
      */
     public static void migrateMode(ServerPlayer player) {
         RpgSetting s = RpgSetting.get();

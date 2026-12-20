@@ -157,7 +157,7 @@ public final class RpgEventHandlers {
 
         // 1.21.1：nutrition() = 飢餓值；saturation() 已是實際飽和度
         double baseXp = s.foodXp(food.nutrition(), food.saturation()) * factor;
-        double gained = RpgService.grantXp(player, baseXp, XpSource.FOOD);
+        double gained = RpgService.grantXp(player, baseXp * lifeScale(player), XpSource.FOOD);
         RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
 
         if (times == 0) {
@@ -191,6 +191,11 @@ public final class RpgEventHandlers {
         }
     }
 
+    /** 生活類經驗隨玩家等級成長，讓礦工、農夫、廚師後期也升得動。 */
+    private static double lifeScale(ServerPlayer player) {
+        return 1.0D + (RpgService.data(player).getLevel() - 1) * RpgSetting.get().lifeXpPerLevel();
+    }
+
     private static void handleOre(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
         // Anti-Silk Touch Exploit：絲綢之觸且掉落「礦石方塊本身」→ 不給經驗
         if (silkTouchYieldsBlock(player, level, state, pos)) {
@@ -198,7 +203,7 @@ public final class RpgEventHandlers {
             return;
         }
         RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.miningXp(RpgTags.isRichOre(state)), XpSource.MINING);
+        double gained = RpgService.grantXp(player, s.miningXp(RpgTags.isRichOre(state)) * lifeScale(player), XpSource.MINING);
         RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
         RpgService.actionBar(player, String.format("§b挖礦 §f+§a%.1f §fXP", gained));
         RpgSync.sync(player);
@@ -219,7 +224,7 @@ public final class RpgEventHandlers {
 
     private static void rewardHarvest(ServerPlayer player) {
         RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.farmingXp(), XpSource.FARMING);
+        double gained = RpgService.grantXp(player, s.farmingXp() * lifeScale(player), XpSource.FARMING);
         RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
         RpgService.actionBar(player, String.format("§a收成 §f+§a%.1f §fXP", gained));
         RpgSync.sync(player);
@@ -334,7 +339,7 @@ public final class RpgEventHandlers {
         if (event.getChild() == null) return;
 
         RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.breedingXp(), XpSource.FARMING);
+        double gained = RpgService.grantXp(player, s.breedingXp() * lifeScale(player), XpSource.FARMING);
         RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
         RpgService.actionBar(player, String.format("§a畜牧 §f+§a%.1f §fXP", gained));
         RpgSync.sync(player);
@@ -357,6 +362,7 @@ public final class RpgEventHandlers {
         int mobLevel = leveled ? victim.getData(ModAttachments.MOB_DATA).getLevel() : 1;
         double baseHealth = victim.getAttributeBaseValue(Attributes.MAX_HEALTH); // 不含等級加成的基礎血量
         double baseXp = RpgSetting.get().combatXp(baseHealth, mobLevel, RpgService.data(player).getLevel());
+        if (leveled) baseXp *= ConfigManager.mob().tierDef(victim.getType()).xp();
 
         double gained = RpgService.grantXp(player, baseXp, XpSource.COMBAT);
         RpgService.actionBar(player, String.format("§c擊殺 §f+§a%.1f §fXP", gained));
@@ -375,7 +381,7 @@ public final class RpgEventHandlers {
         if (!ms.enabled() || !ms.isMobEnabled(mob.getType())) return; // 沒啟用就不掛資料
 
         MobLevelData mobData = mob.getData(ModAttachments.MOB_DATA);
-        if (mobData.isInitialized()) return; // 防重載疊加：已初始化絕不重骰 / 重複加血
+        if (mobData.isCurrent()) return; // 已初始化絕不重骰 / 重複加血 (舊版算法的怪物會重算一次)
 
         Level level = event.getLevel();
         // true = 把創造模式玩家也納入搜尋；旁觀者仍被排除
@@ -395,22 +401,56 @@ public final class RpgEventHandlers {
         mobLevel = Mth.clamp(mobLevel, ms.minLevel(), ms.maxLevel());
 
         mobData.setLevel(mobLevel);
-        mobData.setInitialized(true);
+        mobData.markInitialized();
 
         MobScaling.apply(mob, mobLevel, ms);
-        if (ms.showName()) applyMobName(mob, mobLevel, playerLevel, ms.dangerousDiff());
+        if (ms.showName()) applyMobName(mob, mobLevel, playerLevel, ms);
+    }
+
+    /** 設定重新載入後，讓目前已載入的怪物也立刻套用新數值。 */
+    public static void refreshMobs(MinecraftServer server) {
+        RpgMobSetting ms = ConfigManager.mob();
+        for (ServerLevel level : server.getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                MobLevelData data = levelData(entity);
+                if (data == null) continue;
+                Mob mob = (Mob) entity;
+                if (hasLevelName(mob)) {
+                    mob.setCustomName(null);
+                    mob.setCustomNameVisible(false);
+                }
+                if (!ms.enabled() || !ms.isMobEnabled(mob.getType())) {
+                    float ratio = mob.getHealth() / Math.max(1.0F, mob.getMaxHealth());
+                    MobScaling.clear(mob);
+                    mob.setHealth(mob.getMaxHealth() * ratio);
+                    mob.removeData(ModAttachments.MOB_DATA);
+                    continue;
+                }
+                MobScaling.refresh(mob, ms);
+                if (ms.showName()) {
+                    Player nearest = level.getNearestPlayer(mob.getX(), mob.getY(), mob.getZ(), ms.scanRadius(), true);
+                    applyMobName(mob, data.getLevel(), nearest == null ? -1 : RpgService.data(nearest).getLevel(), ms);
+                }
+            }
+        }
+    }
+
+    /** 名稱是不是本模組加的 [Lv.XX] (玩家用名牌取的名字不動)。 */
+    private static boolean hasLevelName(Mob mob) {
+        return mob.hasCustomName() && mob.getCustomName().getString().startsWith("[Lv.");
     }
 
     /** 頭頂等級名稱：高於附近玩家指定等級以上顯示紅色。已有自訂名稱 (名牌) 或 Boss 不覆蓋。 */
-    private static void applyMobName(Mob mob, int mobLevel, int nearestPlayerLevel, int dangerousDiff) {
-        if (mob.hasCustomName() || mob.getType().is(RpgTags.BOSSES)) return;
+    private static void applyMobName(Mob mob, int mobLevel, int nearestPlayerLevel, RpgMobSetting ms) {
+        if ((mob.hasCustomName() && !hasLevelName(mob)) || mob.getType().is(RpgTags.BOSSES)) return;
 
-        boolean dangerous = nearestPlayerLevel > 0 && mobLevel >= nearestPlayerLevel + dangerousDiff;
+        boolean dangerous = nearestPlayerLevel > 0 && mobLevel >= nearestPlayerLevel + ms.dangerousDiff();
+        boolean elite = ms.tier(mob.getType()) != RpgMobSetting.Tier.NORMAL;
         MutableComponent name = Component.literal("[").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal("Lv." + mobLevel)
                         .withStyle(dangerous ? ChatFormatting.RED : ChatFormatting.YELLOW))
                 .append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
-                .append(mob.getType().getDescription().copy().withStyle(ChatFormatting.WHITE));
+                .append(mob.getType().getDescription().copy().withStyle(elite ? ChatFormatting.GOLD : ChatFormatting.WHITE));
         mob.setCustomName(name);
         mob.setCustomNameVisible(true);
     }
@@ -423,6 +463,11 @@ public final class RpgEventHandlers {
     @SubscribeEvent
     public static void onDamagePre(LivingDamageEvent.Pre event) {
         DamageSource source = event.getSource();
+        MobLevelData victimData = levelData(event.getEntity());
+        if (victimData != null && victimData.getGuard() > 1.0D) { // 血量超過 1024 上限的部分
+            event.setNewDamage((float) (event.getNewDamage() / victimData.getGuard()));
+        }
+        if (event.getEntity() instanceof ServerPlayer target) limitMobHit(event, target);
         if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
         if (event.getEntity() == player) return; // 不放大自傷
 
@@ -457,9 +502,42 @@ public final class RpgEventHandlers {
                     SoundSource.PLAYERS, 1.0F, 1.0F);
         }
 
+        // 等級壓制：怪物等級比「這位玩家」高時，玩家打牠的傷害降低 (隊友依各自的等級計算)
+        if (victimData != null) {
+            RpgMobSetting ms = ConfigManager.mob();
+            multiplier *= 1.0D - Math.min(ms.suppressionMax(), ms.suppression(victimData.getLevel(), data.getLevel()));
+        }
+
         if (multiplier != 1.0D) {
             event.setNewDamage((float) (event.getNewDamage() * Math.max(0.0D, multiplier)));
         }
+    }
+
+    /** 有等級的生物才回傳資料，其他回傳 null。 */
+    private static MobLevelData levelData(Entity entity) {
+        if (!(entity instanceof Mob mob) || !mob.hasData(ModAttachments.MOB_DATA)) return null;
+        MobLevelData d = mob.getData(ModAttachments.MOB_DATA);
+        return d.isInitialized() ? d : null;
+    }
+
+    /** 怪物打玩家：先套用單次傷害上限 (避免滿血秒殺)，再加上等級壓制。 */
+    private static void limitMobHit(LivingDamageEvent.Pre event, ServerPlayer target) {
+        Entity attacker = event.getSource().getEntity();
+        MobLevelData mob = levelData(attacker);
+        if (mob == null) return;
+        RpgMobSetting ms = ConfigManager.mob();
+        double damage = event.getNewDamage();
+        double maxHit = ms.tierDef(attacker.getType()).maxHit();
+        if (maxHit > 0.0D) damage = Math.min(damage, target.getMaxHealth() * maxHit);
+        damage *= 1.0D + ms.suppression(mob.getLevel(), RpgService.data(target).getLevel());
+        event.setNewDamage((float) damage);
+    }
+
+    /** 怪物的等級傷害倍率：近戰、箭、爆炸、法術都會套用。 */
+    @SubscribeEvent
+    public static void onMobAttack(LivingIncomingDamageEvent event) {
+        MobLevelData mob = levelData(event.getSource().getEntity());
+        if (mob != null && mob.getDamage() != 1.0D) event.setAmount((float) (event.getAmount() * mob.getDamage()));
     }
 
     /** 內建閃避：同樣只在沒安裝 Apothic Attributes 時生效。 */

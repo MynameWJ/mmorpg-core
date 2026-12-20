@@ -1,7 +1,10 @@
 package com.mmorpgcore.logic;
 
+import com.mmorpgcore.MmorpgCore;
 import com.mmorpgcore.config.Effect;
 import com.mmorpgcore.config.RpgMobSetting;
+import com.mmorpgcore.data.MobLevelData;
+import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.util.RpgRules;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,10 +13,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
  * 依 mob_setting.toml 把「怪物屬性點」分配到各屬性，再換算成 AttributeModifier。
@@ -21,6 +27,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
  * 隨機模式：前 guaranteed_levels 級的點數平均分配，其餘點數依 weight 權重逐點隨機骰。
  */
 public final class MobScaling {
+    /** 怪物專用特殊效果：所有傷害的加成 (近戰、箭、爆炸、法術都算)。 */
+    public static final String MOB_DAMAGE = "mmorpgcore:mob_damage";
+
     private MobScaling() {}
 
     public static void apply(Mob mob, int level, RpgMobSetting ms) {
@@ -28,6 +37,11 @@ public final class MobScaling {
         for (RpgMobSetting.MobStat s : ms.stats()) {
             if (s.weight() > 0.0) active.add(s);
         }
+
+        clear(mob);
+        RpgMobSetting.TierDef tier = ms.tierDef(mob.getType());
+        double strength = ms.strengthFactor(mob.getType());
+        double damage = 1.0;
 
         if (!active.isEmpty() && level > 1) {
             double[] points = distribute(mob, level, ms, active);
@@ -37,7 +51,7 @@ public final class MobScaling {
             Map<String, Effect> samples = new LinkedHashMap<>();
             for (int i = 0; i < active.size(); i++) {
                 for (Effect e : active.get(i).effects()) {
-                    if (e.isVirtual()) continue;
+                    if (e.isVirtual() && !e.attributeId().equals(MOB_DAMAGE)) continue;
                     String key = e.attributeId() + "|" + e.op().name();
                     sums.merge(key, e.totalFor(points[i]), Double::sum);
                     samples.putIfAbsent(key, e);
@@ -47,6 +61,11 @@ public final class MobScaling {
                 double amount = en.getValue();
                 if (amount == 0.0) continue;
                 Effect sample = samples.get(en.getKey());
+                if (sample.attributeId().equals(MOB_DAMAGE)) {
+                    damage += amount * tier.damageGrowthAt(level);
+                    continue;
+                }
+                if (sample.attributeId().equals("minecraft:generic.max_health")) amount *= tier.healthGrowth();
                 Holder<Attribute> holder = sample.attribute().orElse(null);
                 if (holder == null) continue;
                 AttributeInstance inst = mob.getAttribute(holder);
@@ -56,7 +75,54 @@ public final class MobScaling {
                 inst.addOrReplacePermanentModifier(new AttributeModifier(RpgRules.id(path), amount, sample.op()));
             }
         }
+
+        MobLevelData data = mob.getData(ModAttachments.MOB_DATA);
+        data.setDamage(Math.max(0.0, damage * strength));
+        data.setGuard(1.0);
+        AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
+        if (health != null) {
+            health.addOrReplacePermanentModifier(new AttributeModifier(RpgRules.id("mob_level/strength"),
+                    strength - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            data.setGuard(Math.max(1.0, uncapped(health) / Math.max(1.0, health.getValue())));
+        }
         mob.setHealth(mob.getMaxHealth());
+    }
+
+    /** 設定變更後重新計算：等級不變 (只夾在新的上下限內)，血量維持原本的百分比。 */
+    public static void refresh(Mob mob, RpgMobSetting ms) {
+        MobLevelData data = mob.getData(ModAttachments.MOB_DATA);
+        float ratio = mob.getHealth() / Math.max(1.0F, mob.getMaxHealth());
+        data.setLevel(Mth.clamp(data.getLevel(), ms.minLevel(), ms.maxLevel()));
+        apply(mob, data.getLevel(), ms);
+        mob.setHealth(mob.getMaxHealth() * ratio);
+    }
+
+    /** 移除本模組加在怪物身上的所有數值。 */
+    public static void clear(Mob mob) {
+        for (Holder.Reference<Attribute> holder : BuiltInRegistries.ATTRIBUTE.holders().toList()) {
+            AttributeInstance inst = mob.getAttribute(holder);
+            if (inst == null) continue;
+            for (AttributeModifier m : List.copyOf(inst.getModifiers())) {
+                if (m.id().getNamespace().equals(MmorpgCore.MODID) && m.id().getPath().startsWith("mob_level/")) {
+                    inst.removeModifier(m.id());
+                }
+            }
+        }
+    }
+
+    /** 不受遊戲上限 (1024) 限制時的屬性值。 */
+    private static double uncapped(AttributeInstance inst) {
+        double base = inst.getBaseValue();
+        double mulBase = 0.0;
+        double mulTotal = 1.0;
+        for (AttributeModifier m : inst.getModifiers()) {
+            switch (m.operation()) {
+                case ADD_VALUE -> base += m.amount();
+                case ADD_MULTIPLIED_BASE -> mulBase += m.amount();
+                case ADD_MULTIPLIED_TOTAL -> mulTotal *= 1.0 + m.amount();
+            }
+        }
+        return base * (1.0 + mulBase) * mulTotal;
     }
 
     private static double[] distribute(Mob mob, int level, RpgMobSetting ms, List<RpgMobSetting.MobStat> active) {

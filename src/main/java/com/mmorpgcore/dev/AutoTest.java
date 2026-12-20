@@ -2,6 +2,27 @@ package com.mmorpgcore.dev;
 
 import com.mmorpgcore.MmorpgCore;
 import com.mmorpgcore.client.RpgStatusScreen;
+import com.mmorpgcore.config.ConfigManager;
+import com.mmorpgcore.config.RpgMobSetting;
+import com.mmorpgcore.logic.MobScaling;
+import java.nio.file.Path;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.Unbreakable;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.data.MobLevelData;
 import com.mmorpgcore.data.ModAttachments;
@@ -242,10 +263,11 @@ public final class AutoTest {
             int real = p.tickCount - drawStart;
             int used = p.isUsingItem() ? p.getTicksUsingItem() - drawUsed : 0;
             double ratio = (double) used / Math.max(1, real);
-            check("拉弓速度", magic ? Math.abs(ratio - 1) < 0.1 : ratio > 1.35 && ratio < 1.65, used + " / " + real + " tick");
+            check("拉弓速度", magic ? Math.abs(ratio - 1) < 0.1 : ratio > 1.1 && ratio < 1.3, used + " / " + real + " tick");
         }));
         step(1, () -> mc().options.keyUse.setDown(false));
         step(10, () -> srv(p -> check("放開後射出箭", p.getInventory().countItem(Items.ARROW) == 15, "剩 " + p.getInventory().countItem(Items.ARROW))));
+        balanceSteps(apothic);
         step(10, () -> {
             long fail = OUT.stream().filter(l -> l.startsWith("FAIL")).count();
             OUT.add("合計 " + OUT.size() + " 項，失敗 " + fail);
@@ -258,6 +280,274 @@ public final class AutoTest {
         });
     }
 
+    // ------------------------------------------------------------------ 平衡實測
+    private static final int[] LEVELS = {1, 20, 40, 60};
+    /** 各等級的參考裝備：護甲材質、劍、鋒利、保護、熟練度 (與 balance/sim.py 相同的假設)。 */
+    private static final String[] MATERIAL = {null, "iron", "diamond", "netherite"};
+    private static final int[] PROTECTION = {0, 0, 2, 3};
+    private static final int[] SHARPNESS = {0, 0, 2, 5};
+    private static final int[] PROF = {0, 15, 24, 30};
+    private static final double[][] START = new double[1][];
+
+    private static Holder<Enchantment> ench(ServerPlayer p, ResourceKey<Enchantment> key) {
+        return p.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key);
+    }
+
+    private static Item item(String name) { return BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(name)); }
+
+    private static void equip(ServerPlayer p, int i) {
+        p.getInventory().clearContent();
+        String m = MATERIAL[i];
+        ItemStack sword = new ItemStack(item((m == null ? "stone" : m) + "_sword"));
+        if (SHARPNESS[i] > 0) sword.enchant(ench(p, Enchantments.SHARPNESS), SHARPNESS[i]);
+        sword.set(DataComponents.UNBREAKABLE, new Unbreakable(false));
+        p.setItemInHand(InteractionHand.MAIN_HAND, sword);
+        if (m == null) return;
+        String[] parts = {"helmet", "chestplate", "leggings", "boots"};
+        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int k = 0; k < 4; k++) {
+            ItemStack a = new ItemStack(item(m + "_" + parts[k]));
+            if (PROTECTION[i] > 0) a.enchant(ench(p, Enchantments.PROTECTION), PROTECTION[i]);
+            a.set(DataComponents.UNBREAKABLE, new Unbreakable(false));
+            p.setItemSlot(slots[k], a);
+        }
+    }
+
+    /** rpg = false：沒有屬性點與熟練度的原版玩家。true：50% 力量、17% 敏捷、33% 體質的均衡配點。 */
+    private static void build(ServerPlayer p, int i, boolean rpg) {
+        PlayerRpgData d = RpgService.data(p);
+        d.setRace("NONE");
+        d.setPlayerClass("NONE");
+        d.resetStats();
+        d.setLevel(rpg ? LEVELS[i] : 1);
+        d.addProficiencyExp("MELEE", -d.getProficiencyExp("MELEE"));
+        if (rpg) {
+            int pts = 3 * (LEVELS[i] - 1);
+            d.setStat("STR", pts / 2);
+            d.setStat("AGI", pts * 17 / 100);
+            d.setStat("VIT", pts / 3);
+            d.addProficiencyExp("MELEE", RpgSetting.get().profThreshold(PROF[i]));
+        }
+        AttributeUpdater.reapply(p);
+    }
+
+    private static Mob spawn(ServerPlayer p, EntityType<? extends Mob> type, int level) {
+        Mob mob = type.create(p.serverLevel());
+        mob.moveTo(p.getX(), p.getY(), p.getZ() + 4);
+        mob.setNoAi(true);
+        p.serverLevel().addFreshEntity(mob);
+        if (level <= 0) {
+            MobScaling.clear(mob);
+            mob.removeData(ModAttachments.MOB_DATA);
+        } else {
+            mob.getData(ModAttachments.MOB_DATA).setLevel(level);
+            MobScaling.apply(mob, level, ConfigManager.mob());
+        }
+        mob.setHealth(mob.getMaxHealth());
+        return mob;
+    }
+
+    private static double dealt(ServerPlayer p, Mob mob, int n, boolean min) {
+        int sharp = EnchantmentHelper.getItemEnchantmentLevel(ench(p, Enchantments.SHARPNESS), p.getMainHandItem());
+        float w = (float) p.getAttributeValue(Attributes.ATTACK_DAMAGE) + (sharp > 0 ? 0.5F * sharp + 0.5F : 0);
+        double sum = 0, least = Double.MAX_VALUE;
+        PlayerRpgData prof = RpgService.data(p);
+        double exp = prof.getProficiencyExp("MELEE");
+        for (int i = 0; i < n; i++) {
+            prof.addProficiencyExp("MELEE", exp - prof.getProficiencyExp("MELEE")); // 測量中不升熟練度
+            mob.setHealth(mob.getMaxHealth());
+            mob.invulnerableTime = 0;
+            mob.hurt(p.damageSources().playerAttack(p), w);
+            double d = mob.getMaxHealth() - mob.getHealth();
+            sum += d;
+            least = Math.min(least, d);
+        }
+        return min ? least : sum / n;
+    }
+
+    private static double taken(ServerPlayer p, Mob mob, float base, int n) { return taken(p, mob, base, n, false); }
+
+    private static double taken(ServerPlayer p, Mob mob, float base, int n, boolean min) {
+        double sum = 0, least = Double.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            p.setHealth(p.getMaxHealth());
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().mobAttack(mob), base);
+            double d = p.getMaxHealth() - p.getHealth();
+            sum += d;
+            least = Math.min(least, d);
+        }
+        p.setHealth(p.getMaxHealth());
+        return min ? least : sum / n;
+    }
+
+    /** {打死牠要幾秒, 牠每一擊打掉玩家血量的比例} */
+    private static double[] fight(ServerPlayer p, EntityType<? extends Mob> type, int level, float base) {
+        Mob mob = spawn(p, type, level);
+        double[] r = {mob.getMaxHealth() / (dealt(p, mob, 400, false) * p.getAttributeValue(Attributes.ATTACK_SPEED)),
+                taken(p, mob, base, 400) / p.getMaxHealth()};
+        mob.discard();
+        return r;
+    }
+
+    private static void cmd(ServerPlayer p, String c) {
+        p.server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), c);
+    }
+
+    private static void balanceSteps(boolean apothic) {
+        for (int k = 0; k < LEVELS.length; k++) {
+            int i = k;
+            step(1, () -> srv(p -> {
+                p.setInvulnerable(false);
+                p.removeAllEffects();
+                for (Entity e : List.copyOf(p.serverLevel().getEntitiesOfClass(Mob.class, p.getBoundingBox().inflate(100)))) e.discard();
+                equip(p, i);
+                build(p, i, false);
+            }));
+            step(6, () -> srv(p -> { // 等裝備屬性生效
+                if (i == 0) START[0] = fight(p, EntityType.ZOMBIE, 0, 3);
+                double[] eliteRef = fight(p, EntityType.WITHER_SKELETON, 0, 8);
+                double[] bossRef = fight(p, EntityType.WARDEN, 0, 12);
+                build(p, i, true);
+                report(p, i, "一般", EntityType.ZOMBIE, 3, START[0], 1.0, apothic);
+                report(p, i, "菁英", EntityType.WITHER_SKELETON, 8, eliteRef, 1.2, apothic);
+                report(p, i, "Boss", EntityType.WARDEN, 12, bossRef, 1.5, apothic);
+            }));
+        }
+        step(2, () -> srv(p -> {
+            equip(p, 0);
+            build(p, 0, false);
+        }));
+        step(6, () -> srv(AutoTest::ruleChecks));
+        step(2, () -> srv(AutoTest::commandChecks));
+        step(5, () -> {
+            mc().gui.getChat().clearMessages(true);
+            mc().setScreen(null);
+            srv(p -> { cmd(p, "rpg admin"); cmd(p, "rpg admin difficulty"); });
+        });
+        step(5, () -> mc().setScreen(new ChatScreen("/rpg admin ")));
+        step(10, () -> { shot("12_admin"); mc().setScreen(null); });
+    }
+
+    private static void report(ServerPlayer p, int i, String name, EntityType<? extends Mob> type, float base,
+                               double[] ref, double target, boolean apothic) {
+        double[] r = fight(p, type, LEVELS[i], base);
+        double index = 0.8 * Math.sqrt(r[0] / ref[0] * r[1] / ref[1]);
+        double tol = apothic ? 0.15 : 0.25;
+        check("平衡 Lv." + LEVELS[i] + " " + name, Math.abs(index / target - 1) <= tol,
+                String.format("強度 %.2f (目標 %.1f)　擊殺 %.1f 秒　每擊 %.0f%% 血", index, target, r[0], r[1] * 100));
+    }
+
+    private static void ruleChecks(ServerPlayer p) {
+        Mob mob = spawn(p, EntityType.ZOMBIE, 1);
+        MobLevelData m = mob.getData(ModAttachments.MOB_DATA);
+        double out1 = dealt(p, mob, 80, true), in1 = taken(p, mob, 3, 40, true);
+        m.setLevel(11);
+        double out11 = dealt(p, mob, 80, true), in11 = taken(p, mob, 3, 40, true);
+        check("等壓：1 級打 11 級 -15% / +15%", Math.abs(out11 / out1 - 0.85) < 0.005 && Math.abs(in11 / in1 - 1.15) < 0.005,
+                String.format("打出 x%.3f　承受 x%.3f", out11 / out1, in11 / in1));
+        RpgService.data(p).setLevel(11);
+        double outSame = dealt(p, mob, 80, true), inSame = taken(p, mob, 3, 40, true);
+        check("等壓：同一隻怪，11 級隊友不受影響", Math.abs(outSame / out1 - 1) < 0.005 && Math.abs(inSame / in1 - 1) < 0.005,
+                String.format("x%.3f / x%.3f", outSame / out1, inSame / in1));
+        m.setLevel(1);
+        double outLow = dealt(p, mob, 80, true), inLow = taken(p, mob, 3, 40, true);
+        check("等壓：11 級打 1 級沒有壓制", Math.abs(outLow / out1 - 1) < 0.005 && Math.abs(inLow / in1 - 1) < 0.005,
+                String.format("x%.3f / x%.3f", outLow / out1, inLow / in1));
+        double capped = taken(p, mob, 500, 1) / p.getMaxHealth();
+        check("單次傷害上限 70%", Math.abs(capped - 0.7) < 0.01, String.format("%.2f", capped));
+
+        Arrow arrow = new Arrow(p.serverLevel(), mob, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i < 40; i++) {
+            p.setHealth(p.getMaxHealth());
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().arrow(arrow, mob), 4);
+            least = Math.min(least, p.getMaxHealth() - p.getHealth());
+        }
+        check("怪物的箭也有強度加成", Math.abs(least - 5) < 0.05, "4 → " + least);
+        mob.discard();
+
+        Mob boss = spawn(p, EntityType.WARDEN, 60);
+        double guard = boss.getData(ModAttachments.MOB_DATA).getGuard();
+        check("Boss 血量超過 1024 改用減傷補足", boss.getMaxHealth() == 1024 && guard > 1.5,
+                String.format("等效血量 %.0f", boss.getMaxHealth() * guard));
+        boss.discard();
+
+        // 舊存檔的怪物：等級 55、沒有版本號
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("level", 55);
+        tag.putBoolean("initialized", true);
+        Zombie old = EntityType.ZOMBIE.create(p.serverLevel());
+        old.moveTo(p.getX(), p.getY(), p.getZ() + 4);
+        old.setCustomName(Component.literal("[Lv.55] 殭屍"));
+        old.setData(ModAttachments.MOB_DATA, MobLevelData.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
+        p.serverLevel().addFreshEntity(old);
+        int lv = old.getData(ModAttachments.MOB_DATA).getLevel();
+        check("舊存檔的 55 級怪會重新計算", lv >= 9 && lv <= 13 && old.getCustomName().getString().contains("Lv." + lv),
+                old.getCustomName().getString());
+        old.discard();
+    }
+
+    private static void commandChecks(ServerPlayer p) {
+        Mob mob = spawn(p, EntityType.ZOMBIE, 1);
+        float before = mob.getMaxHealth();
+        cmd(p, "rpg admin difficulty normal 2");
+        check("指令：難度立即套用到現有怪物", Math.abs(mob.getMaxHealth() / before - 2) < 0.01, before + " → " + mob.getMaxHealth());
+        cmd(p, "rpg admin default mob difficulty normal");
+        check("指令：還原預設值", Math.abs(mob.getMaxHealth() - before) < 0.01, "" + mob.getMaxHealth());
+        cmd(p, "rpg admin suppression 2");
+        check("指令：等級壓制", Math.abs(ConfigManager.mob().suppression(11, 1) - 0.2) < 1e-6, "" + ConfigManager.mob().suppression(11, 1));
+        cmd(p, "rpg admin default mob difficulty suppression_per_level");
+
+        cmd(p, "rpg admin tier minecraft:zombie elite");
+        check("指令：改成菁英", ConfigManager.mob().tier(EntityType.ZOMBIE) == RpgMobSetting.Tier.ELITE, "" + mob.getMaxHealth());
+        cmd(p, "rpg admin tier minecraft:zombie off");
+        check("指令：關閉等級後恢復原版", mob.getMaxHealth() == 20 && !mob.hasData(ModAttachments.MOB_DATA) && !mob.hasCustomName(), "" + mob.getMaxHealth());
+        cmd(p, "rpg admin tier minecraft:zombie normal");
+        cmd(p, "rpg admin default mob tier_list normal");
+        check("指令：改回一般", ConfigManager.mob().tier(EntityType.ZOMBIE) == RpgMobSetting.Tier.NORMAL
+                && ConfigManager.mob().isMobEnabled(EntityType.ZOMBIE), "");
+        mob.discard();
+
+        cmd(p, "rpg admin set setting stat.VIT effects minecraft:generic.max_health, 3; minecraft:generic.armor, 0.1, ADD_VALUE, 5");
+        check("指令：修改屬性效果", RpgSetting.get().stats().stream().anyMatch(d -> d.id().equals("VIT")
+                && d.effects().size() == 2 && d.effects().get(0).amount() == 3), "");
+        cmd(p, "rpg admin default setting stat.VIT effects");
+
+        String formula = ConfigManager.view(false).getRaw("leveling", "xp_formula");
+        for (String bad : List.of("set setting leveling xp_formula 100 + levl", "set setting leveling max_level abc",
+                "set mob general enabled maybe", "set mob difficulty player 0", "set mob general balance_version 1",
+                "set setting stat.VIT effects hello", "set setting nope nothing 1", "set mob difficulty boss NaN")) {
+            cmd(p, "rpg admin " + bad);
+        }
+        RpgMobSetting ms = ConfigManager.mob();
+        check("指令：擋下錯誤的輸入", formula.equals(ConfigManager.view(false).getRaw("leveling", "xp_formula"))
+                && RpgSetting.get().maxLevel() == 60 && ms.enabled() && ms.strengthFactor(EntityType.WARDEN) == 1.5 / 0.8
+                && ConfigManager.view(true).getInt("general", "balance_version", 0) == 2, "");
+
+        Path file = ConfigManager.dir().resolve("mob_setting.toml");
+        try {
+            String text = Files.readString(file);
+            check("存檔後保留中文說明", text.contains("等級壓制") && text.contains("平衡版本"), "");
+            Files.writeString(file, text.replace("suppression_per_level = 0.015", "suppression_per_level = 0.03"));
+            cmd(p, "rpg reload");
+            check("/rpg reload 讀到手動修改", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.03) < 1e-6, "");
+            Files.writeString(file, text);
+        } catch (Exception e) {
+            check("設定檔讀寫", false, e.toString());
+        }
+        cmd(p, "rpg reload");
+        check("設定檔全部還原", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-6 && ConfigManager.mob().minLevel() == 1, "");
+
+        int denied = 0;
+        for (String c : List.of("rpg admin difficulty player 5", "rpg reload")) {
+            var parsed = p.server.getCommands().getDispatcher().parse(c, p.createCommandSourceStack().withPermission(0));
+            if (parsed.getReader().canRead()) denied++;
+        }
+        check("一般玩家不能用管理指令", denied == 2, "");
+    }
+
     private static void serverChecks(ServerPlayer p, boolean magic, boolean apothic, String cls, String other, String stat, String otherStat) {
         p.getInventory().clearContent();
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
@@ -265,9 +555,9 @@ public final class AutoTest {
         if (!magic) {
             set(p, "FARMER", null, 0);
             float base = arrowDamage(p, 40);
-            set(p, "FARMER", "DEX", 20);
+            set(p, "FARMER", "DEX", 40);
             float dex = arrowDamage(p, 40);
-            set(p, "ARCHER", "DEX", 20);
+            set(p, "ARCHER", "DEX", 40);
             float archer = arrowDamage(p, 40);
             check("靈巧增加遠程傷害", dex > base * 1.3, base + " → " + dex);
             check("弓箭手特色增加遠程傷害", archer > dex * 1.02, dex + " → " + archer);
@@ -301,7 +591,7 @@ public final class AutoTest {
                 p.invulnerableTime = 0;
                 if (!p.hurt(p.damageSources().mobAttack(attacker), 1)) dodged++;
             }
-            check("內建閃避 (應約 30%)", dodged > 80 && dodged < 165, dodged + "/400");
+            check("內建閃避 (應約 15%)", dodged > 32 && dodged < 92, dodged + "/400");
         }
 
         // 模組增減後的舊存檔轉換

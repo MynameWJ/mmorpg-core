@@ -20,12 +20,14 @@ public final class MobSettingTemplate {
         t.comment("============================================================",
                 " MMORPG Core 怪物設定檔 (mob_setting.toml)",
                 "============================================================",
-                "修改後，重新進入世界即可生效；也可以在遊戲內輸入 /mmorpg reload。",
-                "注意：只有「之後新生成」的怪物會套用新設定，已經存在的怪物維持原本的等級與數值。",
+                "修改後，重新進入世界即可生效；也可以在遊戲內輸入 /rpg reload。",
+                "重新載入後，玩家附近已經存在的怪物也會立刻套用新數值 (等級不變)。",
                 "公式與屬性效果的寫法請參考 setting.toml 最上方的說明。",
                 "");
 
         t.section("general").blank();
+        t.comment("平衡版本，請勿修改。版本較舊的檔案會先備份成 mob_setting.backup-v*.toml，再換成新的平衡數值。");
+        t.entry("balance_version", String.valueOf(ConfigManager.BALANCE_VERSION)).blank();
         t.comment("是否啟用怪物等級系統 (false = 完全關閉，怪物維持原版)");
         t.entry("enabled", "true").blank();
         t.comment("怪物最低等級 (沒有玩家在附近、又離重生點很近時的初始等級)");
@@ -36,6 +38,51 @@ public final class MobSettingTemplate {
         t.entry("show_level_name", "true").blank();
         t.comment("非敵對生物 (例如鐵魔像、狼) 被擊殺時是否給經驗。false = 只有敵對怪物給經驗，避免殺友善生物刷經驗");
         t.entry("non_hostile_gives_xp", "false").blank();
+
+        t.comment("============================================================",
+                " 難度 (difficulty)：整個模組最重要的旋鈕",
+                "============================================================",
+                "把玩家當成 player，怪物當成 normal / elite / boss，數字越大越強。",
+                "基準 1.0 = 原版打同一種怪的手感；實際倍率 = 怪物 ÷ 玩家，所以預設是：",
+                "  一般怪 1.0/0.8 = 1.25 倍、菁英 1.2/0.8 = 1.5 倍、Boss 1.5/0.8 = 1.875 倍 (血量與傷害各乘一次)",
+                "怪物的等級成長已經配合玩家的屬性點與裝備調整，1 級到 60 級的手感大致相同。",
+                "覺得太難就把 player 調高 (例如 1.0)，太簡單就調低。");
+        t.section("difficulty");
+        t.entry("player", "0.8");
+        t.entry("normal", "1.0");
+        t.entry("elite", "1.2");
+        t.entry("boss", "1.5").blank();
+        t.comment("等級壓制：怪物每比玩家高 1 級，該玩家打牠的傷害減少、牠打該玩家的傷害增加的比例 (0.015 = 1.5%)。",
+                "依每位玩家自己的等級計算，不影響隊友；玩家等級比怪物高時沒有壓制。填 0 = 關閉。");
+        t.entry("suppression_per_level", "0.015");
+        t.comment("玩家傷害最多被壓制多少 (0.9 = 最少還有 10% 傷害)");
+        t.entry("suppression_max_reduction", "0.9").blank();
+
+        t.comment("各分級的細部設定：",
+                "  health_growth / damage_growth = 隨等級成長的速度 (1 = 完整吃到下面 mob_stat 的成長)。",
+                "     菁英與 Boss 的原版數值本來就是為好裝備設計的，所以成長比一般怪慢，不代表比較弱。",
+                "  vanilla_damage_growth / vanilla_damage_curve = 沒裝 Apothic Attributes 時改用這組傷害成長 (因為護甲公式不同)。",
+                "     curve 越大，前期成長越慢、後期越快；0 = 固定速度",
+                "  max_hit = 單次攻擊最多打掉玩家最大血量的多少，避免滿血被秒殺 (0 = 不限制；等級壓制另外加上去)",
+                "  xp = 擊殺經驗倍率");
+        tier(t, "NORMAL", 1.0, 1.0, 1.58, 0.95, 0.7, 1.0);
+        tier(t, "ELITE", 0.44, 0.15, 0.13, 0.0, 0.8, 1.5);
+        tier(t, "BOSS", 0.44, 0.11, 0.1, 0.0, 0.9, 2.0);
+        t.comment("哪些怪物屬於哪一級 (填生物 ID)。沒列出的：被模組標記為 Boss 的算 Boss，其餘算一般怪。",
+                "也可以在遊戲內用 /rpg admin tier <生物> <normal|elite|boss> 修改。");
+        t.section("tier_list");
+        t.list("elite",
+                "minecraft:elder_guardian", "minecraft:evoker", "minecraft:illusioner", "minecraft:vindicator",
+                "minecraft:ravager", "minecraft:piglin_brute", "minecraft:wither_skeleton", "minecraft:zoglin",
+                "minecraft:breeze",
+                "irons_spellbooks:archevoker", "irons_spellbooks:citadel_keeper", "irons_spellbooks:necromancer",
+                "irons_spellbooks:pyromancer", "irons_spellbooks:cryomancer", "irons_spellbooks:apothecarist",
+                "irons_spellbooks:magehunter_vindicator", "irons_spellbooks:ice_spider",
+                "ars_nouveau:wilden_guardian");
+        t.list("boss", "minecraft:ender_dragon", "minecraft:wither", "minecraft:warden",
+                "irons_spellbooks:dead_king", "irons_spellbooks:fire_boss", "ars_nouveau:wilden_boss");
+        t.comment("強制當成一般怪 (用來取消模組標記的 Boss)");
+        t.entry("normal", "[]").blank();
 
         t.section("spawn").blank();
         t.comment("以怪物為中心，多少格內有玩家，就依該玩家等級決定怪物等級");
@@ -71,13 +118,13 @@ public final class MobSettingTemplate {
         t.inlineList("mob_stat_ids", "HEALTH", "DAMAGE", "DEFENSE", "SPEED").blank();
 
         mobStat(t, "HEALTH", "血量", 1.0,
-                "預設：每點 +1.5% 最大血量 (60 級約 3.95 倍)。",
-                "minecraft:generic.max_health, 0.015, ADD_MULTIPLIED_TOTAL");
+                "預設：每點 +1.7% 最大血量 (每級 +8.5%，60 級約 6 倍，對應玩家輸出的成長)。",
+                "minecraft:generic.max_health, 0.017, ADD_MULTIPLIED_TOTAL");
         mobStat(t, "DAMAGE", "傷害", 1.0,
-                "預設：每點 +0.9% 攻擊力 (60 級約 2.77 倍)。",
-                "minecraft:generic.attack_damage, 0.009, ADD_MULTIPLIED_TOTAL");
-        mobStat(t, "DEFENSE", "防禦", 1.0,
-                "預設：每點 +0.03 護甲、+0.01 護甲韌性。不想要怪物有防禦就把 weight 改成 0。",
+                "預設：每點 +2.6% 傷害 (每級 +13%，60 級約 8.7 倍，用來追上護甲與附魔)。mmorpgcore:mob_damage 會套用到所有攻擊，包含箭、爆炸與法術。",
+                "mmorpgcore:mob_damage, 0.026");
+        mobStat(t, "DEFENSE", "防禦", 0.0,
+                "預設 weight = 0 (關閉)：護甲對各職業的影響不同，會破壞職業平衡。想讓怪物有防禦就改成 1。",
                 "minecraft:generic.armor, 0.03, ADD_VALUE",
                 "minecraft:generic.armor_toughness, 0.01, ADD_VALUE");
         mobStat(t, "SPEED", "速度", 0.0,
@@ -102,6 +149,17 @@ public final class MobSettingTemplate {
             t.entry(id.toString(), String.valueOf(RpgMobSetting.defaultEnabled(type)));
         }
         return t;
+    }
+
+    private static void tier(ConfigTemplate t, String id, double health, double damage, double vanilla, double curve,
+                             double maxHit, double xp) {
+        t.section("tier." + id);
+        t.entry("health_growth", String.valueOf(health));
+        t.entry("damage_growth", String.valueOf(damage));
+        t.entry("vanilla_damage_growth", String.valueOf(vanilla));
+        t.entry("vanilla_damage_curve", String.valueOf(curve));
+        t.entry("max_hit", String.valueOf(maxHit));
+        t.entry("xp", String.valueOf(xp)).blank();
     }
 
     private static void mobStat(ConfigTemplate t, String id, String name, double weight, String note, String... effects) {
