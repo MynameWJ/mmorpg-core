@@ -1,0 +1,851 @@
+package com.mmorpgcore.client;
+
+import com.mmorpgcore.config.ConfigFile;
+import com.mmorpgcore.config.ConfigManager;
+import com.mmorpgcore.config.RpgSetting;
+import com.mmorpgcore.network.AdminConfigPayload;
+import com.mmorpgcore.network.AdminEditPayload;
+import com.mmorpgcore.util.ModCompat;
+import com.mmorpgcore.util.RpgTags;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * /rpg admin 管理介面：左邊分類、右邊設定。
+ * 修改先留在客戶端 (金色)，按「套用」才送到伺服器驗證、存檔並立刻生效。
+ */
+public final class AdminScreen extends PanelScreen {
+    private enum Page {
+        DIFFICULTY("難度"), SPAWN("怪物等級"), TIERS("怪物分級"), LEVELING("玩家全局設置"),
+        GEAR("裝備打折"), ITEMS("道具"), GUN_MAID("槍械與女僕"), PLAYERS("玩家管理"), ALL("全部設定");
+
+        final String title;
+
+        Page(String title) { this.title = title; }
+    }
+
+    private enum Type { NUMBER, PERCENT, BOOL, TEXT, MODE }
+
+    /** 一列設定。mob = 屬於 mob_setting.toml。 */
+    private record Row(boolean mob, String section, String key, String label, Type type, String step) {
+        String id() { return (mob ? "mob|" : "setting|") + section + "|" + key; }
+    }
+
+    private static final int ROW_H = 19;
+    private static final String MAID = "@e[type=touhou_little_maid:maid,limit=1,sort=nearest]";
+    private static final List<String> CLASS_MODES = List.of("auto", "mage", "archer", "gunner", "mage_gunner");
+
+    private static Page page = Page.DIFFICULTY;
+    private static boolean allMob = true;
+    private static String allSection = "";
+
+    private final ConfigFile[] defaults = {ConfigManager.template(false).defaults(), ConfigManager.template(true).defaults()};
+    private final List<Map<String, String>> docs = List.of(ConfigManager.template(false).docs(), ConfigManager.template(true).docs());
+    private ConfigFile[] current;
+    private final Map<String, AdminEditPayload.Edit> pending = new LinkedHashMap<>();
+    private String status = "";
+    private String search = "";
+    private String target = "";
+    private String amount = "10";
+    private boolean confirmReset;
+
+    // 道具頁
+    private String ticket = RpgSetting.TICKETS.get(0);
+    private String brush = "minecraft:paper";
+    private String itemSearch = "";
+    private String foundFor = "";
+    private List<Item> found;
+
+    // 文字輸入框：同一時間只有一個，畫在所屬的列上
+    private EditBox box;
+    private String editing = "";
+    private Consumer<String> commit;
+
+    private AdminScreen(AdminConfigPayload data) {
+        super(Component.literal("RPG 管理"));
+        load(data);
+    }
+
+    /** 收到伺服器的設定內容。 */
+    public static void receive(AdminConfigPayload data) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AdminScreen open) open.load(data);
+        else if (data.open()) mc.setScreen(new AdminScreen(data));
+    }
+
+    private void load(AdminConfigPayload data) {
+        current = new ConfigFile[] {ConfigFile.parse(data.setting()), ConfigFile.parse(data.mob())};
+        pending.clear();
+        status = data.message();
+    }
+
+    // ================================================================== 數值存取
+    private String raw(boolean mob, String section, String key) {
+        AdminEditPayload.Edit e = pending.get((mob ? "mob|" : "setting|") + section + "|" + key);
+        if (e != null) return e.value();
+        String r = current[mob ? 1 : 0].getRaw(section, key);
+        return r == null ? "" : flat(r);
+    }
+
+    private static String flat(String s) { return s.replaceAll("\\s*\\n\\s*", " ").trim(); }
+
+    private void put(boolean mob, String section, String key, String value) {
+        String id = (mob ? "mob|" : "setting|") + section + "|" + key;
+        String old = current[mob ? 1 : 0].getRaw(section, key);
+        status = "";
+        if (old != null && same(flat(old), value)) pending.remove(id);
+        else if (pending.size() < AdminEditPayload.MAX_EDITS || pending.containsKey(id)) {
+            pending.put(id, new AdminEditPayload.Edit(mob, section, key, value));
+        }
+    }
+
+    private double number(boolean mob, String section, String key) {
+        try {
+            return Double.parseDouble(raw(mob, section, key));
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.signum() == 0 ? "0" : v.stripTrailingZeros().toPlainString();
+    }
+
+    /** 顯示用文字：百分比乘 100，文字去掉引號。 */
+    private String shown(Row r) {
+        String v = raw(r.mob, r.section, r.key);
+        try {
+            if (r.type == Type.PERCENT) return plain(new BigDecimal(v).movePointRight(2)) + "%";
+            if (r.type == Type.NUMBER) return plain(new BigDecimal(v));
+        } catch (NumberFormatException e) {
+            return v;
+        }
+        return unquote(v);
+    }
+
+    private static String unquote(String v) {
+        return v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"") ? v.substring(1, v.length() - 1) : v;
+    }
+
+    private void input(Row r, String text) {
+        String in = text.trim();
+        if (r.type == Type.TEXT) {
+            boolean quoted = raw(r.mob, r.section, r.key).startsWith("\"");
+            if (!in.isEmpty()) put(r.mob, r.section, r.key, quoted ? "\"" + unquote(in) + "\"" : in);
+            return;
+        }
+        try {
+            BigDecimal v = new BigDecimal(in.replace("%", "").trim());
+            if (r.type == Type.PERCENT) v = v.movePointLeft(2);
+            if (v.signum() < 0 && !r.key.startsWith("offset_")) throw new NumberFormatException();
+            put(r.mob, r.section, r.key, plain(v));
+        } catch (NumberFormatException e) {
+            status = "§c" + r.label + "：請輸入有效的數字";
+        }
+    }
+
+    private void step(Row r, int dir) {
+        try {
+            BigDecimal step = new BigDecimal(r.step).multiply(BigDecimal.valueOf(hasShiftDown() ? 10L * dir : dir));
+            BigDecimal v = new BigDecimal(raw(r.mob, r.section, r.key)).add(step).setScale(6, RoundingMode.HALF_UP);
+            if (v.signum() < 0 && !r.key.startsWith("offset_")) v = BigDecimal.ZERO;
+            if (r.section.equals("difficulty") && List.of("player", "normal", "elite", "boss").contains(r.key)) {
+                v = v.max(new BigDecimal("0.05")); // 難度不能是 0
+            }
+            put(r.mob, r.section, r.key, plain(v));
+        } catch (NumberFormatException e) {
+            status = "§c目前的值不是數字，請直接點數值輸入";
+        }
+    }
+
+    // ================================================================== 繪製
+    @Override
+    protected void draw(GuiGraphics g) {
+        int sw = 72;
+        Theme.text(g, "RPG 管理", PAD + 2, 8, Theme.GOLD);
+        List<Page> pages = new ArrayList<>(List.of(Page.values()));
+        if (!gun() && !maid()) pages.remove(Page.GUN_MAID); // 沒裝對應模組就不顯示
+        if (!pages.contains(page)) page = Page.DIFFICULTY;
+        for (int i = 0; i < pages.size(); i++) {
+            Page p = pages.get(i);
+            int y = 22 + i * 21;
+            boolean on = p == page;
+            Theme.panel(g, PAD, y, sw, 18, on || over(PAD, y, sw, 18) ? Theme.PANEL_HI : Theme.PANEL, on ? Theme.GOLD : Theme.BORDER);
+            String title = p != Page.GUN_MAID ? p.title : !maid() ? "槍械" : !gun() ? "女僕" : p.title;
+            Theme.text(g, title, PAD + 7, y + 5, on ? Theme.GOLD : Theme.TEXT);
+            hits.add(new Hit("page_" + p.name(), PAD, y, sw, 18, () -> open(p)));
+        }
+
+        int x = PAD + sw + PAD;
+        int rw = w - x - PAD;
+        int footer = h - PAD - 16;
+        Theme.panel(g, x, PAD, rw, footer - PAD - 4, Theme.PANEL, Theme.BORDER);
+        int cx = x + 6;
+        int cw = rw - 12;
+        int top = PAD + 5;
+        int ch = footer - 4 - top - 5;
+        switch (page) {
+            case DIFFICULTY -> rows(g, difficultyRows(), cx, intro(g, "1.0 = 原版手感；實際倍率 = 怪物 ÷ 玩家", cx, top), cw, top + ch);
+            case SPAWN -> drawSpawn(g, cx, top, cw, ch);
+            case TIERS -> drawTiers(g, cx, top, cw, ch);
+            case LEVELING -> rows(g, levelingRows(), cx, intro(g, "所有玩家共用，女僕的等級上限也相同", cx, top), cw, top + ch);
+            case GEAR -> rows(g, gearRows(), cx, intro(g, "上限內完整發揮，超過的部分打折", cx, top), cw, top + ch);
+            case GUN_MAID -> rows(g, gunMaidRows(), cx, intro(g, "槍械與女僕的能力隨等級成長", cx, top), cw, top + ch);
+            case ITEMS -> drawItems(g, cx, top, cw, ch);
+            case PLAYERS -> drawPlayers(g, cx, top, cw);
+            case ALL -> drawAll(g, cx, top, cw, ch);
+        }
+
+        int n = pending.size();
+        String hint = !status.isEmpty() ? status : n > 0 ? "§e" + n + " 項尚未套用" : "§7點數值可直接輸入，Shift + 按鈕 x10";
+        Theme.text(g, Theme.fit(hint, rw - 112), x + 2, footer + 4, Theme.TEXT);
+        button(g, "revert", "取消修改", x + rw - 106, footer, 52, 16, n > 0, Theme.BORDER, () -> {
+            stopEdit(false);
+            pending.clear();
+            status = "";
+        });
+        button(g, "apply", "套用", x + rw - 50, footer, 50, 16, n > 0 || commit != null, Theme.GREEN, this::apply);
+    }
+
+    private void apply() {
+        status = "";
+        stopEdit(true);
+        if (pending.isEmpty() || status.startsWith("§c")) return;
+        status = "§7套用中…";
+        PacketDistributor.sendToServer(new AdminEditPayload(List.copyOf(pending.values())));
+    }
+
+    private void open(Page p) {
+        status = "";
+        stopEdit(true); // 輸入到一半的內容有錯時，訊息會留著
+        page = p;
+        scroll = 0;
+        confirmReset = false;
+    }
+
+    private static boolean gun() { return ModCompat.gunInstalled(); }
+    private static boolean maid() { return ModCompat.isLoaded(ModCompat.MAID); }
+
+    private int intro(GuiGraphics g, String text, int x, int y) {
+        Theme.text(g, Theme.fit(text, w - x - PAD * 2), x, y, Theme.SUB);
+        return y + 13;
+    }
+
+    private static Row num(boolean mob, String section, String key, String label, String step) {
+        return new Row(mob, section, key, label, Type.NUMBER, step);
+    }
+
+    private static Row pct(boolean mob, String section, String key, String label, String step) {
+        return new Row(mob, section, key, label, Type.PERCENT, step);
+    }
+
+    private static Row of(boolean mob, String section, String key, String label, Type type) {
+        return new Row(mob, section, key, label, type, "1");
+    }
+
+    private static List<Row> difficultyRows() {
+        return List.of(num(true, "difficulty", "player", "玩家強度", "0.05"), num(true, "difficulty", "normal", "一般怪", "0.05"),
+                num(true, "difficulty", "elite", "菁英怪", "0.05"), num(true, "difficulty", "boss", "Boss", "0.05"),
+                pct(true, "difficulty", "suppression_per_level", "等級壓制 (每級)", "0.005"),
+                pct(true, "difficulty", "suppression_max_reduction", "壓制最多減少傷害", "0.05"),
+                pct(true, "difficulty", "body_variance", "一般怪體質差異", "0.01"),
+                num(true, "difficulty", "min_hits", "一般怪至少打幾下", "1"));
+    }
+
+    private static List<Row> levelingRows() {
+        return List.of(num(false, "leveling", "max_level", "玩家等級上限", "1"),
+                num(true, "general", "max_level", "怪物等級上限", "1"),
+                num(false, "leveling", "max_levels_per_gain", "單次最多升幾級", "1"),
+                of(false, "leveling", "xp_formula", "升級經驗公式", Type.TEXT),
+                of(false, "stat_points", "points_per_level", "每級屬性點", Type.TEXT),
+                of(false, "general", "class_mode", "職業模式", Type.MODE));
+    }
+
+    private static List<Row> gearRows() {
+        return List.of(of(false, "gear", "enabled", "啟用裝備打折", Type.BOOL),
+                of(false, "gear", "armor_formula", "盔甲上限", Type.TEXT),
+                of(false, "gear", "toughness_formula", "盔甲強度上限", Type.TEXT),
+                of(false, "gear", "protection_formula", "保護附魔上限", Type.TEXT),
+                of(false, "gear", "weapon_formula", "近戰武器上限", Type.TEXT),
+                of(false, "gear", "bow_formula", "弓箭上限", Type.TEXT),
+                num(false, "gear", "excess_power", "防具超過發揮程度", "0.05"),
+                num(false, "gear", "weapon_excess_power", "武器超過發揮程度", "0.05"));
+    }
+
+    private static List<Row> gunMaidRows() {
+        List<Row> out = new ArrayList<>();
+        if (gun()) {
+            out.addAll(List.of(of(false, "gun", "enabled", "啟用槍械平衡", Type.BOOL),
+                    of(false, "gun", "dps_formula", "槍械每秒傷害", Type.TEXT),
+                    num(false, "gun", "quality_spread", "好槍與爛槍差距", "0.05"),
+                    pct(false, "gun", "ammo_return", "命中回收彈藥", "0.05")));
+        }
+        if (maid()) out.addAll(List.of(of(false, "maid", "enabled", "啟用女僕等級", Type.BOOL),
+                num(false, "maid", "xp_min", "女僕經驗資質下限", "0.05"),
+                num(false, "maid", "xp_max", "女僕經驗資質上限", "0.05"),
+                of(false, "maid", "damage_formula", "女僕傷害成長", Type.TEXT),
+                num(false, "maid", "health_per_level", "女僕每級生命", "0.1"),
+                num(false, "maid", "armor_per_level", "女僕每級護甲", "0.01")));
+        return out;
+    }
+
+    // ---------------- 設定列 ----------------
+    private void rows(GuiGraphics g, List<Row> list, int x, int y, int rw, int bottom) {
+        int vh = bottom - y;
+        scrollArea(g, x, y, rw, vh, list.size() * ROW_H);
+        clip(g, x, y, rw, vh);
+        int inner = scrollMax > 0 ? rw - 6 : rw;
+        for (int i = 0; i < list.size(); i++) {
+            int ry = y + i * ROW_H - scroll;
+            if (ry + ROW_H > y && ry < bottom) row(g, list.get(i), x, ry, inner, y, bottom);
+        }
+        g.disableScissor();
+    }
+
+    private void row(GuiGraphics g, Row r, int x, int y, int rw, int top, int bottom) {
+        boolean visible = y >= top - 2 && y + ROW_H <= bottom + 4; // 被捲軸切掉一半的列不能點
+        boolean changed = pending.containsKey(r.id());
+        int cw = r.type == Type.TEXT ? Math.min(190, rw * 3 / 5) : Math.min(112, rw * 11 / 20);
+        int cx = x + rw - cw - 16;
+        if (visible && over(x, y, rw, ROW_H - 1)) {
+            Theme.round(g, x - 2, y, rw + 2, ROW_H - 1, 0x30FFFFFF);
+            if (mx < cx) tooltip = help(r);
+        }
+        Theme.text(g, Theme.fit(r.label, cx - x - 4), x, y + 5, changed ? Theme.GOLD : Theme.TEXT);
+        switch (r.type) {
+            case BOOL -> {
+                boolean on = raw(r.mob, r.section, r.key).equals("true");
+                button(g, r.id(), on ? "開啟" : "關閉", cx, y + 1, cw, 16, visible, on ? Theme.GREEN : Theme.BORDER,
+                        () -> put(r.mob, r.section, r.key, String.valueOf(!on)));
+            }
+            case MODE -> {
+                String mode = unquote(raw(r.mob, r.section, r.key));
+                button(g, r.id(), modeName(mode), cx, y + 1, cw, 16, visible, Theme.BORDER, () -> put(r.mob, r.section, r.key,
+                        "\"" + CLASS_MODES.get((CLASS_MODES.indexOf(mode) + 1) % CLASS_MODES.size()) + "\""));
+            }
+            case TEXT -> field(g, r.id(), shown(r), cx, y + 1, cw, 16, visible, t -> input(r, t), null);
+            default -> {
+                button(g, r.id() + "-", "-", cx, y + 1, 16, 16, visible, Theme.BORDER, () -> {
+                    stopEdit(true);
+                    step(r, -1);
+                });
+                field(g, r.id(), shown(r), cx + 18, y + 1, cw - 36, 16, visible, t -> input(r, t), null);
+                button(g, r.id() + "+", "+", cx + cw - 16, y + 1, 16, 16, visible, Theme.BORDER, () -> {
+                    stopEdit(true);
+                    step(r, 1);
+                });
+            }
+        }
+        String def = defaults[r.mob ? 1 : 0].getRaw(r.section, r.key);
+        if (def == null || same(flat(def), raw(r.mob, r.section, r.key))) return;
+        button(g, r.id() + "~", "↺", cx + cw + 2, y + 1, 14, 16, visible, Theme.BORDER, () -> {
+            stopEdit(false);
+            put(r.mob, r.section, r.key, flat(def));
+        });
+        if (visible && over(cx + cw + 2, y + 1, 14, 16)) tooltip = List.of(Component.literal("還原預設值：" + unquote(flat(def))));
+    }
+
+    private static boolean same(String a, String b) {
+        if (a.equals(b)) return true;
+        try {
+            return new BigDecimal(a).compareTo(new BigDecimal(b)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private static String modeName(String mode) {
+        return switch (mode) {
+            case "mage" -> "法師";
+            case "archer" -> "弓箭手";
+            case "gunner" -> "神槍手";
+            case "mage_gunner" -> "法師 + 神槍手";
+            default -> "自動偵測模組";
+        };
+    }
+
+    private List<Component> help(Row r) {
+        List<Component> out = new ArrayList<>();
+        out.add(Component.literal("§6" + r.label));
+        String doc = docs.get(r.mob ? 1 : 0).getOrDefault(r.section + "|" + r.key, "");
+        for (String line : doc.split("\n")) {
+            if (!line.isBlank()) out.add(Component.literal("§7" + line.trim()));
+        }
+        out.add(Component.literal("§8[" + r.section + "] " + r.key));
+        return out;
+    }
+
+    // ---------------- 怪物等級 ----------------
+    private void drawSpawn(GuiGraphics g, int x, int y, int rw, int ch) {
+        boolean distance = unquote(raw(true, "spawn", "level_mode")).equals("distance");
+        int half = (rw - 4) / 2;
+        card(g, "mode_player", "依附近玩家", "跟著玩家等級生成", x, y, half, !distance, "\"player\"");
+        card(g, "mode_distance", "依離出生點距離", "越往外走等級越高", x + half + 4, y, rw - half - 4, distance, "\"distance\"");
+        List<Row> list = new ArrayList<>();
+        String text;
+        if (distance) {
+            list.add(num(true, "spawn", "distance_start", "新手區範圍 (格)", "50"));
+            list.add(num(true, "spawn", "distance_zone", "每一圈多寬 (格)", "50"));
+            list.add(num(true, "spawn", "distance_levels", "每圈提高幾級", "0.5"));
+            list.add(num(true, "spawn", "distance_random", "隨機上下幾級", "1"));
+            list.add(of(true, "spawn", "dimension_bonus", "各維度加級", Type.TEXT));
+            double start = number(true, "spawn", "distance_start");
+            double zone = Math.max(1.0, number(true, "spawn", "distance_zone"));
+            double per = number(true, "spawn", "distance_levels");
+            double low = number(true, "general", "min_level");
+            double high = number(true, "general", "max_level");
+            text = per <= 0 ? "每圈 0 級：全世界都是最低等級" : String.format(Locale.ROOT, "%.0f 格內 Lv.%.0f，約 %.0f 格外 Lv.%.0f",
+                    start, low, start + Math.max(0, Math.ceil((high - low) / per) - 1) * zone, high);
+        } else {
+            list.add(num(true, "spawn", "player_scan_radius", "偵測玩家範圍 (格)", "8"));
+            list.add(num(true, "spawn", "offset_min", "最低相差幾級", "1"));
+            list.add(num(true, "spawn", "offset_max", "最高相差幾級", "1"));
+            list.add(num(true, "spawn", "no_player_distance_per_level", "沒玩家時幾格一級", "10"));
+            list.add(num(true, "spawn", "no_player_random_extra", "沒玩家時隨機加級", "1"));
+            text = String.format(Locale.ROOT, "例：玩家 20 級，附近生成 Lv.%.0f ~ Lv.%.0f",
+                    20 + number(true, "spawn", "offset_min"), 20 + number(true, "spawn", "offset_max"));
+        }
+        list.add(num(true, "general", "min_level", "怪物最低等級", "1"));
+        list.add(num(true, "general", "max_level", "怪物最高等級", "1"));
+        list.add(of(true, "general", "enabled", "啟用怪物等級", Type.BOOL));
+        list.add(of(true, "general", "show_level_name", "頭頂顯示等級", Type.BOOL));
+        Theme.text(g, Theme.fit(text, rw), x, y + 35, Theme.GREEN);
+        rows(g, list, x, y + 47, rw, y + ch);
+    }
+
+    private void card(GuiGraphics g, String id, String title, String sub, int x, int y, int cw, boolean on, String value) {
+        Theme.panel(g, x, y, cw, 30, on || over(x, y, cw, 30) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : Theme.BORDER);
+        Theme.center(g, title, x + cw / 2, y + 5, on ? Theme.GOLD : Theme.TEXT);
+        Theme.center(g, Theme.fit(sub, cw - 6), x + cw / 2, y + 17, Theme.SUB);
+        hits.add(new Hit(id, x, y, cw, 30, () -> {
+            stopEdit(true);
+            scroll = 0;
+            put(true, "spawn", "level_mode", value);
+        }));
+    }
+
+    // ---------------- 怪物分級 ----------------
+    private List<String> tierList(String tier) {
+        ConfigFile f = new ConfigFile();
+        f.put("a", "b", raw(true, "tier_list", tier));
+        return new ArrayList<>(f.getStringList("a", "b", List.of()));
+    }
+
+    private static boolean bossTag(String id) {
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        return rl != null && BuiltInRegistries.ENTITY_TYPE.getOptional(rl).map(t -> t.is(RpgTags.BOSSES)).orElse(false);
+    }
+
+    private static String mobName(String id) {
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        return rl == null ? id : BuiltInRegistries.ENTITY_TYPE.getOptional(rl).map(t -> t.getDescription().getString()).orElse(id);
+    }
+
+    private void setTier(String id, String tier) {
+        put(true, "mob_enabled", id, String.valueOf(!tier.equals("off")));
+        if (tier.equals("off")) return;
+        for (String t : List.of("normal", "elite", "boss")) {
+            List<String> ids = tierList(t);
+            boolean changed = ids.removeIf(id::equals);
+            if (t.equals(tier) && (!t.equals("normal") || bossTag(id))) changed |= ids.add(id);
+            if (changed) put(true, "tier_list", t, ids.isEmpty() ? "[]" : "[ \"" + String.join("\", \"", ids) + "\" ]");
+        }
+    }
+
+    private void drawTiers(GuiGraphics g, int x, int y, int rw, int ch) {
+        Theme.text(g, "搜尋", x, y + 4, Theme.SUB);
+        field(g, "search", search, x + 26, y, rw - 26, 16, true, null, t -> {
+            search = t;
+            scroll = 0;
+        });
+        String find = search.trim().toLowerCase(Locale.ROOT);
+        List<String> ids = new ArrayList<>();
+        for (String id : current[1].section("mob_enabled").keySet()) {
+            if (find.isEmpty() || id.contains(find) || mobName(id).toLowerCase(Locale.ROOT).contains(find)) ids.add(id);
+        }
+        List<String> elite = tierList("elite");
+        List<String> boss = tierList("boss");
+        List<String> normal = tierList("normal");
+        String[] keys = {"normal", "elite", "boss", "off"};
+        String[] names = {"一般", "菁英", "Boss", "關"};
+        int top = y + 20;
+        int vh = y + ch - top;
+        scrollArea(g, x, top, rw, vh, ids.size() * ROW_H);
+        if (ids.isEmpty()) Theme.center(g, "找不到符合的生物", x + rw / 2, top + 20, Theme.SUB);
+        clip(g, x, top, rw, vh);
+        for (int i = 0; i < ids.size(); i++) {
+            int ry = top + i * ROW_H - scroll;
+            if (ry + ROW_H <= top || ry >= top + vh) continue;
+            String id = ids.get(i);
+            boolean visible = ry >= top - 2 && ry + ROW_H <= top + vh + 4;
+            String now = !raw(true, "mob_enabled", id).equals("true") ? "off" : normal.contains(id) ? "normal"
+                    : elite.contains(id) ? "elite" : boss.contains(id) || bossTag(id) ? "boss" : "normal";
+            int bx = x + rw - 6 - 4 * 32;
+            Theme.text(g, Theme.fit(mobName(id), bx - x - 4), x, ry + 5, now.equals("off") ? Theme.DIM : Theme.TEXT);
+            if (visible && over(x, ry, bx - x, ROW_H)) tooltip = List.of(Component.literal(mobName(id)), Component.literal("§7" + id));
+            for (int k = 0; k < 4; k++) {
+                String tier = keys[k];
+                int tx = bx + k * 32;
+                button(g, "tier_" + id + "_" + tier, names[k], tx, ry + 1, 31, 16, visible, Theme.PANEL_HI, () -> setTier(id, tier));
+                if (!tier.equals(now)) continue;
+                Theme.panel(g, tx, ry + 1, 31, 16, 0xFF4A3D1C, Theme.GOLD);
+                Theme.center(g, names[k], tx + 15, ry + 5, Theme.GOLD);
+            }
+        }
+        g.disableScissor();
+    }
+
+    // ---------------- 玩家管理 ----------------
+    private void drawPlayers(GuiGraphics g, int x, int y, int rw) {
+        Minecraft mc = Minecraft.getInstance();
+        List<String> names = new ArrayList<>();
+        if (mc.getConnection() != null) {
+            for (PlayerInfo p : mc.getConnection().getOnlinePlayers()) names.add(p.getProfile().getName());
+        }
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        if (!names.contains(target) && mc.player != null) target = mc.player.getGameProfile().getName();
+
+        Theme.text(g, "這一頁按下後立刻生效，不需要按套用", x, y, Theme.SUB);
+        int cols = 3;
+        int cw = (rw - 4 * (cols - 1)) / cols;
+        int count = Math.min(names.size(), 12);
+        for (int i = 0; i < count; i++) {
+            String n = names.get(i);
+            button(g, "player_" + n, Theme.fit(n, cw - 6), x + i % cols * (cw + 4), y + 14 + i / cols * 19, cw, 16, true,
+                    n.equals(target) ? Theme.GOLD : Theme.PANEL_HI, () -> {
+                        target = n;
+                        confirmReset = false;
+                    });
+        }
+        int ny = y + 14 + (count + cols - 1) / cols * 19 + 6;
+        Theme.text(g, "對象 " + target, x, ny + 4, Theme.GOLD);
+        Theme.text(g, "數值", x + rw - 92, ny + 4, Theme.SUB);
+        field(g, "amount", amount, x + rw - 66, ny, 66, 16, true, null, t -> amount = t);
+        ny += 21;
+        int last = x + 2 * (cw + 4);
+        button(g, "p_level", "設定等級", x, ny, cw, 18, true, Theme.BORDER, () -> run("setlevel " + target + " ", true));
+        button(g, "p_xp", "給予經驗", x + cw + 4, ny, cw, 18, true, Theme.BORDER, () -> run("addxp " + target + " ", false));
+        button(g, "p_reset", confirmReset ? "再按一次確定" : "重置角色", last, ny, cw, 18, true,
+                confirmReset ? Theme.RED : Theme.BORDER, () -> {
+                    if (confirmReset) send("reset " + target);
+                    confirmReset = !confirmReset;
+                });
+        if (over(last, ny, cw, 18)) {
+            tooltip = List.of(Component.literal("§c清空種族、職業、配點與美食圖鑑"), Component.literal("§7點數會退還"));
+        }
+        if (!maid()) return;
+        ny += 28;
+        Theme.text(g, "離你最近的女僕", x, ny, Theme.GOLD);
+        ny += 12;
+        button(g, "m_level", "設定等級", x, ny, cw, 18, true, Theme.BORDER, () -> run("maid " + MAID + " setlevel ", true));
+        button(g, "m_xp", "給予經驗", x + cw + 4, ny, cw, 18, true, Theme.BORDER, () -> run("maid " + MAID + " addxp ", false));
+        button(g, "m_roll", "重骰資質", last, ny, cw, 18, true, Theme.BORDER, () -> send("maid " + MAID + " reroll"));
+    }
+
+    private void run(String command, boolean level) {
+        try {
+            BigDecimal v = new BigDecimal(amount.trim());
+            boolean bad = v.signum() < 0 || level && (v.compareTo(BigDecimal.ONE) < 0 || v.compareTo(BigDecimal.valueOf(9999)) > 0);
+            if (bad) throw new NumberFormatException();
+            send(command + (level ? String.valueOf(v.intValue()) : v.toPlainString()));
+        } catch (NumberFormatException e) {
+            status = "§c請在「數值」輸入有效的數字";
+        }
+    }
+
+    private void send(String command) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) return;
+        connection.sendCommand("rpg admin " + command);
+        status = "§a已執行，結果顯示在聊天欄";
+    }
+
+    // ---------------- 全部設定 ----------------
+    private void drawAll(GuiGraphics g, int x, int y, int rw, int ch) {
+        button(g, "file_mob", "怪物設定檔", x, y, 64, 16, true, allMob ? Theme.GOLD : Theme.PANEL_HI, () -> file(true));
+        button(g, "file_setting", "玩家設定檔", x + 67, y, 64, 16, true, !allMob ? Theme.GOLD : Theme.PANEL_HI, () -> file(false));
+        ConfigFile f = current[allMob ? 1 : 0];
+        int top = y + 20;
+        if (allSection.isEmpty() || !f.sections().contains(allSection)) {
+            Theme.text(g, "選擇分類", x + 138, y + 4, Theme.SUB);
+            List<String> secs = f.sections().stream().filter(s -> !s.equals("mob_enabled") && !f.section(s).isEmpty() && relevant(s)).toList();
+            int cols = 2;
+            int cw = (rw - 10) / cols;
+            int vh = y + ch - top;
+            scrollArea(g, x, top, rw, vh, (secs.size() + cols - 1) / cols * ROW_H);
+            clip(g, x, top, rw, vh);
+            for (int i = 0; i < secs.size(); i++) {
+                String s = secs.get(i);
+                int ry = top + i / cols * ROW_H - scroll;
+                if (ry + ROW_H <= top || ry >= top + vh) continue;
+                button(g, "sec_" + s, Theme.fit(s, cw - 8), x + i % cols * (cw + 3), ry + 1, cw, 16,
+                        ry >= top - 2 && ry + ROW_H <= top + vh + 4, Theme.BORDER, () -> {
+                            allSection = s;
+                            scroll = 0;
+                        });
+            }
+            g.disableScissor();
+            return;
+        }
+        button(g, "back", "返回分類", x + rw - 50, y, 50, 16, true, Theme.BORDER, () -> {
+            stopEdit(true);
+            allSection = "";
+            scroll = 0;
+        });
+        Theme.text(g, Theme.fit("[" + allSection + "]", rw - 192), x + 138, y + 4, Theme.GOLD);
+        List<Row> list = new ArrayList<>();
+        f.section(allSection).forEach((k, v) -> {
+            if (!k.equals("balance_version")) list.add(guess(k, v.trim()));
+        });
+        rows(g, list, x, top, rw, y + ch);
+    }
+
+    /** 沒裝對應模組、目前用不到的分類不顯示。 */
+    private static boolean relevant(String section) {
+        if (section.equals("gun")) return gun();
+        if (section.equals("maid")) return maid();
+        RpgSetting s = RpgSetting.get();
+        String name = section.substring(section.lastIndexOf('.') + 1);
+        if (section.contains("class.") && List.of("MAGE", "ARCHER", "GUNNER").contains(name)) return s.isActiveClass(name);
+        if (section.startsWith("stat.") && List.of("INT", "DEX").contains(name)) return s.isValidStat(name);
+        return true;
+    }
+
+    // ---------------- 道具 ----------------
+    private List<String> recipe() {
+        ConfigFile f = new ConfigFile();
+        f.put("a", "b", raw(false, "item." + ticket, "recipe"));
+        List<String> out = new ArrayList<>(f.getStringList("a", "b", List.of()));
+        while (out.size() < 9) out.add("");
+        return out;
+    }
+
+    private void setRecipe(List<String> slots) {
+        put(false, "item." + ticket, "recipe", "[ \"" + String.join("\", \"", slots) + "\" ]");
+    }
+
+    private static ItemStack stack(String id) {
+        ResourceLocation rl = ResourceLocation.tryParse(id.startsWith("#") ? id.substring(1) : id);
+        if (id.isEmpty() || rl == null) return ItemStack.EMPTY;
+        if (!id.startsWith("#")) return new ItemStack(BuiltInRegistries.ITEM.get(rl));
+        return BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM, rl)).filter(t -> t.size() > 0)
+                .map(t -> new ItemStack(t.get(0))).orElse(new ItemStack(Items.BARRIER));
+    }
+
+    /** 可選的材料：背包裡有的排前面，再來是全部物品。 */
+    private List<Item> materials() {
+        if (found != null && foundFor.equals(itemSearch)) return found;
+        String find = itemSearch.trim().toLowerCase(Locale.ROOT);
+        LinkedHashSet<Item> all = new LinkedHashSet<>();
+        if (Minecraft.getInstance().player != null) {
+            for (ItemStack s : Minecraft.getInstance().player.getInventory().items) if (!s.isEmpty()) all.add(s.getItem());
+        }
+        BuiltInRegistries.ITEM.forEach(all::add);
+        all.remove(Items.AIR);
+        foundFor = itemSearch;
+        found = all.stream().filter(i -> find.isEmpty() || BuiltInRegistries.ITEM.getKey(i).toString().contains(find)
+                || i.getDescription().getString().toLowerCase(Locale.ROOT).contains(find)).toList();
+        return found;
+    }
+
+    private void drawItems(GuiGraphics g, int x, int y, int rw, int ch) {
+        for (int i = 0; i < RpgSetting.TICKETS.size(); i++) {
+            String id = RpgSetting.TICKETS.get(i);
+            int tx = x + i * 25;
+            boolean on = id.equals(ticket);
+            Theme.panel(g, tx, y, 22, 22, on || over(tx, y, 22, 22) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : Theme.BORDER);
+            Theme.item(g, stack("mmorpgcore:" + id), tx + 3, y + 3, 1);
+            hits.add(new Hit("ticket_" + id, tx, y, 22, 22, () -> {
+                stopEdit(true);
+                ticket = id;
+            }));
+        }
+        Theme.text(g, Theme.fit(stack("mmorpgcore:" + ticket).getHoverName().getString(), rw - 156), x + 154, y + 7, Theme.GOLD);
+
+        String sec = "item." + ticket;
+        int half = (rw - 8) / 2;
+        int ry = y + 26;
+        row(g, of(false, sec, "craft", "可以合成", Type.BOOL), x, ry, half, ry, ry + 40);
+        row(g, of(false, sec, "loot", "寶箱出現", Type.BOOL), x + half + 8, ry, half, ry, ry + 40);
+        row(g, num(false, sec, "recipe_count", "每次幾張", "1"), x, ry + ROW_H, half, ry, ry + 40);
+        row(g, pct(false, sec, "loot_chance", "每箱機率", "0.01"), x + half + 8, ry + ROW_H, half, ry, ry + 40);
+
+        // 左：3x3 合成表
+        int gy = ry + 2 * ROW_H + 5;
+        Theme.text(g, "合成表", x, gy + 3, Theme.SUB);
+        button(g, "recipe_clear", "清空", x + 33, gy, 27, 14, true, Theme.BORDER, () -> setRecipe(new ArrayList<>(Collections.nCopies(9, ""))));
+        List<String> slots = recipe();
+        for (int i = 0; i < 9; i++) {
+            int slot = i;
+            int sx = x + i % 3 * 20;
+            int sy = gy + 18 + i / 3 * 20;
+            boolean hov = over(sx, sy, 19, 19);
+            Theme.panel(g, sx, sy, 19, 19, hov ? Theme.PANEL_HI : Theme.SLOT, hov ? Theme.GOLD : Theme.BORDER);
+            ItemStack st = stack(slots.get(i));
+            if (!st.isEmpty()) Theme.item(g, st, sx + 1, sy + 1, 1);
+            if (hov) {
+                tooltip = List.of(st.isEmpty() ? Component.literal("空格") : st.getHoverName(),
+                        Component.literal("§7點一下放入右邊選的材料，再點一次清空"));
+            }
+            hits.add(new Hit("slot_" + i, sx, sy, 19, 19, () -> {
+                List<String> next = recipe();
+                next.set(slot, brush.isEmpty() || next.get(slot).equals(brush) ? "" : brush);
+                setRecipe(next);
+            }));
+        }
+
+        // 右：選材料
+        int px = x + 68;
+        int pw = rw - 68;
+        Theme.text(g, "材料", px, gy + 3, Theme.SUB);
+        field(g, "item_search", itemSearch, px + 24, gy, pw - 24, 14, true, null, t -> {
+            itemSearch = t;
+            scroll = 0;
+        });
+        List<Item> items = materials();
+        int cell = 19;
+        int cols = Math.max(1, (pw - 6) / cell);
+        int top = gy + 18;
+        int vh = y + ch - top;
+        scrollArea(g, px, top, pw, vh, (items.size() + cols - 1) / cols * cell);
+        if (items.isEmpty()) Theme.center(g, "找不到符合的物品", px + pw / 2, top + 14, Theme.SUB);
+        clip(g, px, top, pw, vh);
+        for (int i = scroll / cell * cols; i < items.size(); i++) {
+            int cy = top + i / cols * cell - scroll;
+            if (cy >= top + vh) break;
+            int cx = px + i % cols * cell;
+            String id = BuiltInRegistries.ITEM.getKey(items.get(i)).toString();
+            int hy = Math.max(cy, top);
+            int hh = Math.min(cy + cell - 1, top + vh) - hy;
+            boolean hov = hh > 0 && over(cx, hy, cell - 1, hh);
+            Theme.panel(g, cx, cy, cell - 1, cell - 1, hov ? Theme.PANEL_HI : Theme.SLOT, id.equals(brush) ? Theme.GOLD : Theme.BORDER);
+            ItemStack st = new ItemStack(items.get(i));
+            Theme.item(g, st, cx + 1, cy + 1, 1);
+            if (hh <= 0) continue;
+            if (hov) tooltip = List.of(st.getHoverName(), Component.literal("§8" + id));
+            hits.add(new Hit("mat_" + id, cx, hy, cell - 1, hh, () -> brush = id));
+        }
+        g.disableScissor();
+    }
+
+    /** 依目前的值判斷要用哪種輸入方式。 */
+    private static Row guess(String key, String value) {
+        Type type = Type.TEXT;
+        String step = "1";
+        if (value.equals("true") || value.equals("false")) {
+            type = Type.BOOL;
+        } else {
+            try {
+                int digits = new BigDecimal(value).stripTrailingZeros().scale();
+                if (value.contains(".")) step = BigDecimal.ONE.movePointLeft(Math.max(1, digits)).toPlainString();
+                type = Type.NUMBER;
+            } catch (NumberFormatException e) {
+                // 公式、文字或清單
+            }
+        }
+        return new Row(allMob, allSection, key, key, type, step);
+    }
+
+    private void file(boolean mob) {
+        stopEdit(true);
+        allMob = mob;
+        allSection = "";
+        scroll = 0;
+    }
+
+    // ================================================================== 文字輸入
+    /** onCommit = 按 Enter 或點別處時呼叫；onType = 每次打字都呼叫。 */
+    private void field(GuiGraphics g, String id, String value, int x, int y, int fw, int fh, boolean active,
+                       Consumer<String> onCommit, Consumer<String> onType) {
+        boolean on = editing.equals(id);
+        Theme.panel(g, x, y, fw, fh, Theme.SLOT, on ? Theme.GOLD : active && over(x, y, fw, fh) ? Theme.SUB : Theme.BORDER);
+        if (on) {
+            box.setX(x + 4);
+            box.setY(y + 4);
+            box.setWidth(fw - 8);
+            box.render(g, mx, my, 0);
+            return;
+        }
+        Theme.text(g, Theme.fit(value, fw - 8), x + 4, y + 4, active ? Theme.TEXT : Theme.DIM);
+        if (active) hits.add(new Hit(id, x, y, fw, fh, () -> edit(id, value, onCommit, onType)));
+    }
+
+    private void edit(String id, String value, Consumer<String> onCommit, Consumer<String> onType) {
+        status = "";
+        stopEdit(true);
+        box = new EditBox(this.font, 0, 0, 60, 10, Component.empty());
+        box.setBordered(false);
+        box.setMaxLength(8192);
+        box.setValue(value);
+        box.setFocused(true);
+        box.moveCursorToEnd(false);
+        box.setHighlightPos(0); // 全選，直接打字就會取代
+        if (onType != null) box.setResponder(onType);
+        editing = id;
+        commit = onCommit;
+    }
+
+    private void stopEdit(boolean save) {
+        if (editing.isEmpty()) return;
+        Consumer<String> done = commit;
+        String value = box.getValue();
+        editing = "";
+        commit = null;
+        box = null;
+        if (save && done != null) done.accept(value);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (editing.isEmpty()) return super.mouseClicked(mouseX, mouseY, button);
+        double vx = (mouseX - ox) / scale;
+        double vy = (mouseY - oy) / scale;
+        if (vx >= box.getX() - 4 && vx < box.getX() + box.getWidth() + 4 && vy >= box.getY() - 4 && vy < box.getY() + 12) {
+            box.onClick(vx, vy);
+            return true;
+        }
+        String id = editing;
+        super.mouseClicked(mouseX, mouseY, button);
+        if (editing.equals(id)) stopEdit(true); // 點到別處 = 確認輸入
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (editing.isEmpty()) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) stopEdit(false);
+        else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) stopEdit(true);
+        else box.keyPressed(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        return editing.isEmpty() ? super.charTyped(c, modifiers) : box.charTyped(c, modifiers);
+    }
+
+    /** 自動測試用：待套用的數量與狀態文字。 */
+    public String state() { return pending.size() + "|" + status; }
+}
