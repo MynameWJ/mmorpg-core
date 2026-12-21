@@ -5,6 +5,7 @@ import com.mmorpgcore.compat.SpellCompat;
 import com.mmorpgcore.util.ModCompat;
 import com.mmorpgcore.config.ConfigManager;
 import com.mmorpgcore.data.ModAttachments;
+import com.mmorpgcore.entity.ModEntities;
 import com.mmorpgcore.item.ModItems;
 import com.mmorpgcore.item.TicketSources;
 import com.mmorpgcore.network.ModPayloads;
@@ -19,6 +20,8 @@ public class MmorpgCore {
 
     public MmorpgCore(IEventBus modEventBus) {
         ModAttachments.ATTACHMENTS.register(modEventBus);
+        ModEntities.ENTITIES.register(modEventBus);
+        modEventBus.addListener(ModEntities::attributes);
         ModItems.ITEMS.register(modEventBus);
         ModItems.CREATIVE_TABS.register(modEventBus);
         TicketSources.LOOT.register(modEventBus);

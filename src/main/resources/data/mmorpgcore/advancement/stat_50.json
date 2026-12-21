@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:identity",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.stat_50.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.stat_50.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

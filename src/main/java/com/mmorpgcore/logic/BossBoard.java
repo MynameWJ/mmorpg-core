@@ -40,6 +40,12 @@ public final class BossBoard {
         }
     }
 
+    /** 每位玩家對這隻 Boss 的總傷害 (女僕、寵物算主人的)。 */
+    static Map<UUID, Double> damage(LivingEntity boss) {
+        for (Fight f : LAST.values()) if (f.boss == boss) return Map.copyOf(f.damage);
+        return Map.of();
+    }
+
     /** 這場戰鬥還在進行 (30 秒內有人打到)，面板需要持續更新。 */
     static boolean active(UUID player, int now) {
         Fight f = LAST.get(player);

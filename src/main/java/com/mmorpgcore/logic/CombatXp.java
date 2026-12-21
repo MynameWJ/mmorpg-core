@@ -34,6 +34,7 @@ public final class CombatXp {
 
     /** amount = 實際扣掉的血量 (不含溢出)。同時記進隊伍總表與 Boss 傷害表，女僕的傷害算主人的。 */
     public static void record(LivingEntity victim, Entity attacker, double amount) {
+        if (victim instanceof com.mmorpgcore.entity.TrainingDummy) return; // 假人不給經驗，也不算進傷害表
         if (!(amount > 0.0) || !(victim.level() instanceof ServerLevel level)) return;
         DAMAGE.computeIfAbsent(victim, k -> new LinkedHashMap<>()).merge(attacker.getUUID(), amount, Double::sum);
         UUID player = playerOf(attacker);
@@ -90,6 +91,7 @@ public final class CombatXp {
         if (!(victim.level() instanceof ServerLevel level)) return;
         MobLevelData mob = victim.hasData(ModAttachments.MOB_DATA) ? victim.getData(ModAttachments.MOB_DATA) : null;
         if (mob != null && !mob.isInitialized()) mob = null;
+        Achievements.kill(victim, mob == null ? 1 : mob.getLevel(), killer instanceof ServerPlayer p ? p : null, damage);
         if (!(victim instanceof Enemy) && !(mob != null && ConfigManager.mob().nonHostileGivesXp())) return;
 
         RpgSetting s = RpgSetting.get();

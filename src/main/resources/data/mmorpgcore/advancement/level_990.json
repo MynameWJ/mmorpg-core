@@ -1,0 +1,29 @@
+{
+  "parent": "mmorpgcore:level_980",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.level.title",
+      "with": [
+        "990"
+      ]
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.level.description",
+      "with": [
+        "990"
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

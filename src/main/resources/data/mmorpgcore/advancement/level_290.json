@@ -1,0 +1,29 @@
+{
+  "parent": "mmorpgcore:level_280",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.level.title",
+      "with": [
+        "290"
+      ]
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.level.description",
+      "with": [
+        "290"
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

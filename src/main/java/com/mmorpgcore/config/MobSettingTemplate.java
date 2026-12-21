@@ -240,7 +240,7 @@ public final class MobSettingTemplate {
     static List<EntityType<?>> candidates() {
         List<EntityType<?>> list = new ArrayList<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-            if (type == EntityType.PLAYER || type == EntityType.ARMOR_STAND) continue;
+            if (type == EntityType.PLAYER || type == EntityType.ARMOR_STAND || type == com.mmorpgcore.entity.ModEntities.TRAINING_DUMMY.get()) continue;
             boolean ok;
             try {
                 ok = DefaultAttributes.hasSupplier((EntityType<? extends LivingEntity>) type);

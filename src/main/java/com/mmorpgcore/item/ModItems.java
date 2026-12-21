@@ -31,6 +31,9 @@ public final class ModItems {
     public static final DeferredItem<XpBoostTicketItem> XP_BOOST_5 =
             ITEMS.registerItem("xp_boost_5", props -> new XpBoostTicketItem(props.stacksTo(16), 5));
 
+    public static final DeferredItem<TrainingDummyItem> TRAINING_DUMMY =
+            ITEMS.registerItem("training_dummy", props -> new TrainingDummyItem(props.stacksTo(16)));
+
     /** 創造模式專屬分頁。 */
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
             () -> CreativeModeTab.builder()
@@ -43,6 +46,7 @@ public final class ModItems {
                         output.accept(XP_BOOST_2.get());
                         output.accept(XP_BOOST_3.get());
                         output.accept(XP_BOOST_5.get());
+                        output.accept(TRAINING_DUMMY.get());
                     })
                     .build());
 }

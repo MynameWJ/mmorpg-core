@@ -6,6 +6,8 @@ import com.mmorpgcore.config.ConfigManager;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.data.PlayerRpgData;
+import com.mmorpgcore.entity.TrainingDummy;
+import com.mmorpgcore.logic.Achievements;
 import com.mmorpgcore.logic.RpgService;
 import com.mmorpgcore.util.AttributeUpdater;
 import com.mmorpgcore.util.RpgRules;
@@ -21,7 +23,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ModPayloads {
     private ModPayloads() {}
 
-    public static final String PROTOCOL_VERSION = "6";
+    public static final String PROTOCOL_VERSION = "7";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -38,12 +40,17 @@ public final class ModPayloads {
                 ModPayloads::handleAllocate);
         registrar.playToServer(SelectIdentityPayload.TYPE, SelectIdentityPayload.STREAM_CODEC,
                 ModPayloads::handleSelectIdentity);
+        registrar.playToServer(DummyPayload.TYPE, DummyPayload.STREAM_CODEC, (payload, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer p && !p.isSpectator() && p.level().getEntity(payload.entityId()) instanceof TrainingDummy d
+                    && p.distanceTo(d) <= 10) d.handle(p, payload);
+        }));
         registrar.playToServer(RequestSyncPayload.TYPE, RequestSyncPayload.STREAM_CODEC,
                 ModPayloads::handleRequestSync);
     }
 
     /** 由 RpgSync 呼叫：發送資料快照給玩家。 */
     public static void sendSync(ServerPlayer player) {
+        Achievements.progress(player);
         PlayerRpgData snapshot = RpgService.data(player).copy();
         PacketDistributor.sendToPlayer(player, new SyncPlayerRpgDataPayload(snapshot));
     }

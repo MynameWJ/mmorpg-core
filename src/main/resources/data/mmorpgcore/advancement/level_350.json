@@ -1,0 +1,29 @@
+{
+  "parent": "mmorpgcore:level_340",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.level.title",
+      "with": [
+        "350"
+      ]
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.level.description",
+      "with": [
+        "350"
+      ]
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

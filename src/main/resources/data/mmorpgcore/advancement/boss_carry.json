@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss_party",
+  "display": {
+    "icon": {
+      "id": "minecraft:anvil"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_carry.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_carry.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

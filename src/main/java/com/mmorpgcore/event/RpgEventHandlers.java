@@ -1,5 +1,7 @@
 package com.mmorpgcore.event;
 
+import com.mmorpgcore.entity.TrainingDummy;
+import com.mmorpgcore.logic.Achievements;
 import com.mmorpgcore.MmorpgCore;
 import com.mmorpgcore.compat.GunCompat;
 import com.mmorpgcore.config.ConfigManager;
@@ -421,6 +423,10 @@ public final class RpgEventHandlers {
                     mob.setCustomName(null);
                     mob.setCustomNameVisible(false);
                 }
+                if (mob instanceof TrainingDummy dummy) {
+                    dummy.setDummyLevel(data.getLevel());
+                    continue;
+                }
                 if (!ms.enabled() || !ms.isMobEnabled(mob.getType())) {
                     float ratio = mob.getHealth() / Math.max(1.0F, mob.getMaxHealth());
                     MobScaling.clear(mob);
@@ -637,8 +643,13 @@ public final class RpgEventHandlers {
     @SubscribeEvent
     public static void onDamagePost(LivingDamageEvent.Post event) {
         DamageSource source = event.getSource();
+        if (event.getEntity() instanceof TrainingDummy dummy) { // 只統計傷害，不給熟練度、回收彈藥與吸血
+            dummy.record(source.getEntity(), event.getNewDamage());
+            return;
+        }
         if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
         if (event.getEntity() == player) return;
+        Achievements.hit(player, event.getNewDamage());
 
         RpgSetting s = RpgSetting.get();
         GunCompat.Gun gun = GunCompat.fromSource(source, player);

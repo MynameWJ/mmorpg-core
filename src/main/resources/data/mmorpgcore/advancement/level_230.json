@@ -1,0 +1,29 @@
+{
+  "parent": "mmorpgcore:level_220",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.level.title",
+      "with": [
+        "230"
+      ]
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.level.description",
+      "with": [
+        "230"
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

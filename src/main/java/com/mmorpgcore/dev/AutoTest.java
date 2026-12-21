@@ -128,6 +128,7 @@ public final class AutoTest {
             switch (SCENARIO) {
                 case "host" -> LanTest.host();
                 case "duo" -> PlayDuo.host();
+                case "dummy" -> { DummyTest.steps(); step(10, AutoTest::finish); }
                 case "maid" -> MaidFight.steps();
                 case "classes" -> ClassTest.steps();
                 case "bastion" -> BastionTest.steps();
@@ -309,6 +310,7 @@ public final class AutoTest {
         balanceSteps(apothic);
         if (gun) GunTest.steps();
         if (ModCompat.isLoaded("touhou_little_maid")) MaidTest.steps();
+        DummyTest.steps();
         step(10, AutoTest::finish);
     }
 

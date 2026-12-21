@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:underdog",
+  "display": {
+    "icon": {
+      "id": "minecraft:netherite_sword"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.giant_slayer.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.giant_slayer.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

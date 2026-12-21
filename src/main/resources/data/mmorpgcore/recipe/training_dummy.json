@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" W ", "SHS", " S "],
+  "key": {
+    "W": {"tag": "minecraft:wool"},
+    "S": {"item": "minecraft:stick"},
+    "H": {"item": "minecraft:hay_block"}
+  },
+  "result": {"id": "mmorpgcore:training_dummy", "count": 1}
+}

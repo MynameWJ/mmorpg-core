@@ -376,6 +376,7 @@ public final class PartyService extends SavedData {
         MinecraftServer server = player.server;
         RpgSetting s = RpgSetting.get();
         Party party = active(server, player.getUUID());
+        if (party != null && party.members.size() > 1) Achievements.award(player, "party");
         List<PartyPayload.Member> list = new ArrayList<>();
         int near = 1;
         if (party != null) {

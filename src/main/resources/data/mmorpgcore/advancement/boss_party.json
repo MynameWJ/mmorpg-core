@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss",
+  "display": {
+    "icon": {
+      "id": "minecraft:diamond_sword"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_party.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_party.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

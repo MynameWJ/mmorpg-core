@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:identity",
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_sword"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.proficiency_max.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.proficiency_max.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

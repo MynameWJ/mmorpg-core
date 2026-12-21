@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss",
+  "display": {
+    "icon": {
+      "id": "minecraft:totem_of_undying"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_solo.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_solo.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

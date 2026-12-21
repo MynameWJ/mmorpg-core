@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:root",
+  "display": {
+    "icon": {
+      "id": "mmorpgcore:training_dummy"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.dummy.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.dummy.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

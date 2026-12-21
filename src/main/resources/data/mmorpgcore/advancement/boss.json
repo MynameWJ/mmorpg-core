@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:root",
+  "display": {
+    "icon": {
+      "id": "minecraft:wither_skeleton_skull"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss",
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_apple"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_clutch.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_clutch.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

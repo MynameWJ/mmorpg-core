@@ -174,7 +174,7 @@ public final class RpgMobSetting {
 
     /** 這種生物是否啟用等級。清單裡沒有的生物 (之後才裝的模組) 使用預設規則。 */
     public boolean isMobEnabled(EntityType<?> type) {
-        if (MaidCompat.isMaid(type)) return false; // 女僕有自己的等級系統
+        if (MaidCompat.isMaid(type) || type == com.mmorpgcore.entity.ModEntities.TRAINING_DUMMY.get()) return false; // 女僕與訓練假人自己管等級
         Boolean b = enabledMobs.get(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());
         return b != null ? b : defaultEnabled(type);
     }

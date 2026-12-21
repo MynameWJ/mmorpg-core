@@ -111,7 +111,10 @@ final class PartyTest {
     private static void ok(String n, boolean pass, String info) { AutoTest.check(n, pass, info); }
 
     /** 和原版 GameTest 的假玩家做法相同。 */
-    private static void join(ServerPlayer p) {
+    static ServerPlayer mate() { return mate; }
+
+    static void join(ServerPlayer p) {
+        if (home == null) home = p.position();
         GameProfile profile = new GameProfile(UUID.randomUUID(), "Mate");
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
         mate = new ServerPlayer(p.server, p.serverLevel(), profile, ClientInformation.createDefault());

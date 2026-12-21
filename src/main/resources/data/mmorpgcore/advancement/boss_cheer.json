@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss_party",
+  "display": {
+    "icon": {
+      "id": "minecraft:bell"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_cheer.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_cheer.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

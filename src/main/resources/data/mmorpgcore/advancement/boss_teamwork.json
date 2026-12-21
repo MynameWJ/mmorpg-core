@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss_party",
+  "display": {
+    "icon": {
+      "id": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_teamwork.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_teamwork.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
