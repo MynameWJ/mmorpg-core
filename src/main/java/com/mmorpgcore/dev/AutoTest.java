@@ -111,6 +111,11 @@ public final class AutoTest {
                 LanTest.guest();
                 return;
             }
+            if (SCENARIO.equals("duomate")) {
+                phase = 2;
+                PlayDuo.mateClient();
+                return;
+            }
             if (SCENARIO.equals("squadguest")) {
                 phase = 2;
                 SquadTest.guest();
@@ -122,6 +127,7 @@ public final class AutoTest {
             phase = 2;
             switch (SCENARIO) {
                 case "host" -> LanTest.host();
+                case "duo" -> PlayDuo.host();
                 case "maid" -> MaidFight.steps();
                 case "classes" -> ClassTest.steps();
                 case "bastion" -> BastionTest.steps();
@@ -863,7 +869,7 @@ public final class AutoTest {
                 table.append(String.format(" %.1f/%.1f", armor.getValue(), tough.getValue()));
             }
         }
-        boolean full = got[1][0][0] == 15 && got[2][1][0] == 20 && got[2][1][1] == 8 && got[3][2][0] == 20 && got[3][2][1] == 12;
+        boolean full = Math.abs(got[1][0][0] - 15) < 0.5 && Math.abs(got[2][1][0] - 20) < 0.5 && got[2][1][1] == 8 && Math.abs(got[3][2][0] - 20) < 0.5 && got[3][2][1] == 12; // 等級本身也給一點護甲
         boolean cut = got[0][0][0] < 10 && got[0][1][0] < 11 && got[1][1][0] < 17 && got[1][1][1] < 6 && got[1][3][0] < 26 && got[1][3][1] < 10;
         check("裝備在適當等級完全發揮", full, "鐵 鑽石 獄髓 超強" + table);
         check("盔甲超過等級會打折", cut, "");
@@ -969,6 +975,7 @@ public final class AutoTest {
         for (String c : List.of("min_hits 0", "standard_health 1000")) cmd(p, "rpg admin set mob difficulty " + c);
         gearChecks(p);
 
+        cmd(p, "rpg admin set mob difficulty burst_relief 0"); // 剛剛才被同一隻炸過
         Arrow arrow = new Arrow(p.serverLevel(), mob, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
         double least = Double.MAX_VALUE;
         for (int i = 0; i < 40; i++) {
@@ -977,6 +984,7 @@ public final class AutoTest {
             p.hurt(p.damageSources().arrow(arrow, mob), 4);
             least = Math.min(least, p.getMaxHealth() - p.getHealth());
         }
+        cmd(p, "rpg admin default mob difficulty burst_relief");
         cmd(p, "rpg admin default mob difficulty crowd_relief");
         double alone = 0, four = 0;
         List<Mob> gang = new ArrayList<>();
@@ -990,6 +998,25 @@ public final class AutoTest {
         check("怪物的箭也有強度加成", Math.abs(least - 4.5) < 0.1, "4 → " + least);
         for (String c : List.of("min_hits", "standard_health")) cmd(p, "rpg admin default mob difficulty " + c);
         mob.discard();
+
+        Mob heavy = spawn(p, EntityType.WARDEN, 11);
+        double[] row = new double[4];
+        for (int i = 0; i < 4; i++) row[i] = taken(p, heavy, 30, 1);
+        Mob light = spawn(p, EntityType.ZOMBIE, 11);
+        double l1 = taken(p, light, 3, 40, true) / taken(p, light, 3, 40, true);
+        check("同一隻 Boss 連續重擊會越來越輕，小怪不變", row[1] < row[0] * 0.8 && row[2] < row[1] && row[3] >= row[0] * 0.39 && Math.abs(l1 - 1) < 0.01,
+                String.format("%.1f → %.1f → %.1f → %.1f，小怪 x%.2f", row[0], row[1], row[2], row[3], l1));
+        heavy.discard();
+        light.discard();
+        int was = RpgService.data(p).getLevel();
+        RpgService.data(p).setLevel(1);
+        AttributeUpdater.reapply(p);
+        double at1 = p.getMaxHealth();
+        RpgService.data(p).setLevel(41);
+        AttributeUpdater.reapply(p);
+        check("每級自動 +0.25 血", Math.abs(p.getMaxHealth() - at1 - 10) < 0.01, at1 + " → " + p.getMaxHealth());
+        RpgService.data(p).setLevel(was);
+        AttributeUpdater.reapply(p);
 
         Mob boss = spawn(p, EntityType.WARDEN, 60);
         double guard = boss.getData(ModAttachments.MOB_DATA).getGuard();

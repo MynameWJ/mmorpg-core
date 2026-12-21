@@ -64,16 +64,26 @@ public final class MobSettingTemplate {
         t.comment("被圍毆時的減傷：2 秒內每多一隻不同的怪打到你，每一下減少多少，以及最多減少多少。單挑不受影響 (0 = 關閉)");
         t.entry("crowd_relief", "0.12");
         t.entry("crowd_relief_max", "0.4").blank();
+        t.comment("連續命中遞減：同一隻怪在 burst_window 秒內連續打出重擊，後面幾下會越來越輕 (0 = 關閉)。",
+                "一下打掉標準血量超過 burst_free 才算重擊，超過多少就累積多少；累積值 x burst_relief = 下一下減少的比例。",
+                "例如凋零每下約 33%：第一下照算，之後大約減 20%、40%、60%。一般怪一下不到 20%，完全不受影響");
+        t.entry("burst_relief", "1.5");
+        t.comment("上面那項最多減少多少 (0.6 = 最多少 60%)");
+        t.entry("burst_relief_max", "0.6");
+        t.comment("一下打掉標準血量的多少才算重擊 (0.2 = 20%)。設 0 的話一般小怪也會遞減");
+        t.entry("burst_free", "0.2");
+        t.comment("重擊要記多少秒，超過就重新算。越長，慢慢打的 Boss 也會被減越多");
+        t.entry("burst_window", "3.0").blank();
         t.comment("體質差異：每隻一般怪出生時各骰一次，最多差這個比例 (0.05 = 5%)。血量比較多的，傷害就等比例比較少，",
                 "所以平均難度不變。菁英與 Boss 不骰。填 0 = 同種同級的怪完全一樣");
         t.entry("body_variance", "0.05").blank();
         t.comment("裝備太差時的保護：標準血量的玩家，滿血時至少要被同級的一般怪打幾下才會倒 (爆炸不算，仍使用下面的 max_hit)。填 0 = 關閉",
                 "傷害超過上限的一半後會越加越少，所以裝備好還是會比較耐打");
         t.entry("min_hits", "5").blank();
-        t.comment("同等級「標準玩家」的血量 = standard_health + (等級 - 1) x standard_health_per_level，預設是把 15% 屬性點給體質的人 (60 級約 42)。",
+        t.comment("同等級「標準玩家」的血量 = standard_health + (等級 - 1) x standard_health_per_level，預設是把 15% 屬性點給體質的人 (60 級約 48)。",
                 "min_hits 與 max_hit 都用它計算，所以血比標準少的人會更快倒，體質點得多的人能多扛幾下");
         t.entry("standard_health", "20.0");
-        t.entry("standard_health_per_level", "0.375").blank();
+        t.entry("standard_health_per_level", "0.475").blank();
         t.comment("原版就很強的怪，超過標準的部分吃到幾成等級成長 (標準看下面各分級的 health_reference / damage_reference)。",
                 "看的是實際血量與每一下的原始傷害，所以穿裝、拿鑽石劍、附魔弓和所有模組怪都會自動套用。",
                 "0 = 超過的部分只保留原版數值，1 = 全部照倍率放大 (1.5.0 以前的做法)");

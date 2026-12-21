@@ -78,7 +78,7 @@ public final class RpgMobSetting {
     private double suppression = 0.015;
     private double suppressionMax = 0.9;
     private double bodyVariance = 0.05;
-    private double excessGrowth, weakBoost, crowd, crowdMax, relief, reliefMax, gearSoft, gearRate, playerGearSoft, playerGearRate, standardHealth, standardHealthPerLevel;
+    private double excessGrowth, weakBoost, crowd, crowdMax, burst, burstMax, burstFree, burstWindow, relief, reliefMax, gearSoft, gearRate, playerGearSoft, playerGearRate, standardHealth, standardHealthPerLevel;
     private double minHits = 3.0;
     private final Map<Tier, TierDef> tiers = new EnumMap<>(Tier.class);
     private final Map<String, Tier> tierOf = new HashMap<>();
@@ -134,11 +134,15 @@ public final class RpgMobSetting {
         s.relief = Math.max(0.0, f.getDouble("difficulty", "relief_per_level", 0.01));
         s.reliefMax = clamp01(f.getDouble("difficulty", "relief_max", 0.4));
         s.crowd = Math.max(0.0, f.getDouble("difficulty", "crowd_relief", 0.12));
+        s.burst = Math.max(0.0, f.getDouble("difficulty", "burst_relief", 1.5));
+        s.burstFree = clamp01(f.getDouble("difficulty", "burst_free", 0.2));
+        s.burstMax = Math.max(0.0, Math.min(0.95, f.getDouble("difficulty", "burst_relief_max", 0.6)));
+        s.burstWindow = Math.max(0.0, Math.min(10.0, f.getDouble("difficulty", "burst_window", 3.0))) * 20.0;
         s.crowdMax = Math.max(0.0, Math.min(0.95, f.getDouble("difficulty", "crowd_relief_max", 0.4)));
         s.gearSoft = clamp01(f.getDouble("difficulty", "mob_gear_soft", 0.3));
         s.gearRate = clamp01(f.getDouble("difficulty", "mob_gear_rate", 0.25));
         s.standardHealth = Math.max(1.0, f.getDouble("difficulty", "standard_health", 20.0));
-        s.standardHealthPerLevel = Math.max(0.0, f.getDouble("difficulty", "standard_health_per_level", 0.375));
+        s.standardHealthPerLevel = Math.max(0.0, f.getDouble("difficulty", "standard_health_per_level", 0.475));
         s.playerGearSoft = clamp01(f.getDouble("difficulty", "player_gear_soft", 0.45));
         s.playerGearRate = clamp01(f.getDouble("difficulty", "player_gear_rate", 0.6));
         // Apothic Attributes 會改寫護甲公式，所以兩種情況各有一組傷害成長
@@ -221,6 +225,15 @@ public final class RpgMobSetting {
 
     /** 同時被多隻怪物打時，每一下剩下的比例。others = 除了這隻以外，最近也打到你的怪物數量。 */
     public double crowdRelief(int others) { return 1.0 - Math.min(crowdMax, others * crowd); }
+
+    /** 一下打掉標準血量的多少 (share) 才算重擊；回傳超過的部分，會累積到之後幾下的減傷。 */
+    public double heavyPart(double share) { return Math.max(0.0, share - burstFree); }
+
+    /** 同一隻怪在 burst_window 秒內連續重擊時，這一下剩下的比例。heavy = 牠先前幾下的 heavyPart 總和。 */
+    public double burstRelief(double heavy) { return 1.0 - Math.min(burstMax, heavy * burst); }
+
+    /** 連續重擊要記多久 (tick)。 */
+    public double burstWindow() { return burstWindow; }
 
     /** 怪物的護甲與保護附魔最後能擋掉的比例：超過 mob_gear_soft 的部分只算 mob_gear_rate。Boss 不套用。 */
     public double gearBlock(EntityType<?> type, double blocked) {

@@ -285,6 +285,10 @@ public final class AdminScreen extends PanelScreen {
     private static List<Row> battleRows() {
         return List.of(num(true, "difficulty", "min_hits", "一般怪至少打幾下", "1"),
                 pct(true, "difficulty", "suppression_per_level", "低等被壓制 (每級)", "0.005"),
+                num(true, "difficulty", "burst_relief", "連續命中遞減強度", "0.1"),
+                pct(true, "difficulty", "burst_relief_max", "連續命中遞減上限", "0.05"),
+                pct(true, "difficulty", "burst_free", "一下多痛才算重擊", "0.05"),
+                num(true, "difficulty", "burst_window", "幾秒內算連續命中", "0.5"),
                 pct(true, "difficulty", "crowd_relief", "被圍毆減傷 (每多一隻)", "0.01"),
                 pct(true, "difficulty", "crowd_relief_max", "被圍毆減傷上限", "0.05"),
                 num(true, "difficulty", "standard_health", "標準玩家血量 (1 級)", "1"),

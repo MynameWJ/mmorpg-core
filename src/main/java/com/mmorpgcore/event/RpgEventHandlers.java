@@ -22,7 +22,6 @@ import com.mmorpgcore.util.RpgSync;
 import com.mmorpgcore.util.RpgTags;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -573,19 +572,25 @@ public final class RpgEventHandlers {
                 // 用同等級的標準血量，不用自己的血量：不然體質點再多，能扛的下數都一樣
                 ? Math.min(ms.standardHealth(targetLevel), target.getMaxHealth() * 1.8D) : target.getMaxHealth()));
         damage *= (1.0D + ms.suppression(mob.getLevel(), targetLevel)) * ms.relief(mob.getLevel(), targetLevel)
-                * ms.crowdRelief(crowd(target, attacker));
+                * pressure(target, attacker, damage / ms.standardHealth(targetLevel), ms);
         event.setNewDamage((float) damage);
     }
 
-    private static final Map<LivingEntity, Map<UUID, Long>> ATTACKERS = new WeakHashMap<>();
+    /** 一次命中：時間、是誰、重擊的部分。 */
+    private record Hit(long time, UUID by, double heavy) {}
+    private static final Map<LivingEntity, List<Hit>> HITS = new WeakHashMap<>();
 
-    /** 最近 2 秒內還有幾隻別的怪物打到他。 */
-    private static int crowd(LivingEntity target, Entity attacker) {
+    /** 被圍毆 (最近 2 秒內還有幾隻別的怪物打到他) 與連續重擊 (同一隻最近幾秒打得多重) 的減傷。share = 這一下佔標準血量多少。 */
+    private static double pressure(LivingEntity target, Entity attacker, double share, RpgMobSetting ms) {
         long now = target.level().getGameTime();
-        Map<UUID, Long> recent = ATTACKERS.computeIfAbsent(target, k -> new HashMap<>());
-        recent.put(attacker.getUUID(), now);
-        recent.values().removeIf(t -> now - t > 40 || t > now);
-        return recent.size() - 1;
+        UUID id = attacker.getUUID();
+        List<Hit> hits = HITS.computeIfAbsent(target, k -> new ArrayList<>());
+        double keep = Math.max(40.0D, ms.burstWindow());
+        hits.removeIf(h -> now - h.time > keep || h.time > now);
+        long others = hits.stream().filter(h -> now - h.time <= 40 && !h.by.equals(id)).map(Hit::by).distinct().count();
+        double heavy = hits.stream().filter(h -> now - h.time <= ms.burstWindow() && h.by.equals(id)).mapToDouble(Hit::heavy).sum();
+        hits.add(new Hit(now, id, ms.heavyPart(share)));
+        return ms.crowdRelief((int) others) * ms.burstRelief(heavy);
     }
 
     /** 原版鑽石裝擋八成、加保護 IV 擋九成以上，裝備一好就完全打不動 (怪物和玩家都是)，所以越高的部分只算一部分。 */

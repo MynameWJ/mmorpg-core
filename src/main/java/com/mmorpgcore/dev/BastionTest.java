@@ -69,6 +69,7 @@ final class BastionTest {
             if (on && e.getEntity() instanceof ServerPlayer) before = e.getNewDamage();
         });
         NeoForge.EVENT_BUS.addListener((LivingDamageEvent.Post e) -> {
+            if (WATCH != null && e.getEntity() instanceof ServerPlayer && e.getNewDamage() > 0) WATCH.hit(e.getNewDamage(), e.getSource().getEntity() != null);
             if (on && e.getEntity() instanceof ServerPlayer p && e.getSource().getEntity() instanceof Mob) {
                 HITS.add(new double[] {p.tickCount, before, e.getNewDamage()});
                 p.setHealth(p.getMaxHealth()); // 不死，另外累計
@@ -88,6 +89,7 @@ final class BastionTest {
             }
         }
         if (PART.equals("gear")) gearTable();
+        if (PART.equals("wither")) for (String rate : new String[] {"0", "1.5"}) for (int[] c : new int[][] {{40, 0}, {40, 15}, {60, 15}, {60, 40}}) for (int m : new int[] {-1, 9}) wither(rate, c[0], c[1], m);
         if (PART.equals("boss")) for (String[] g : GUNS) kill(2, g, 9);
         if (PART.isEmpty() || PART.contains("mods")) modded();
         if (PART.isEmpty() || PART.contains("ruin")) ruin();
@@ -208,6 +210,51 @@ final class BastionTest {
         }));
     }
 
+    /** 站著不動被 Boss 打 (m = -1 是凋零)：紀錄每一下的間隔、傷害與倒下的秒數。凋零效果也算。 */
+    private static void wither(String rate, int lv, int vit, int m) {
+        List<String> log = new ArrayList<>();
+        double[] sum = new double[3]; // 累計、死亡秒數、最後一下
+        AutoTest.step(5, () -> AutoTest.srv(p -> {
+            ready(p, 0);
+            PlayerRpgData d = RpgService.data(p);
+            int pts = 3 * (lv - 1);
+            d.setLevel(lv);
+            d.setStat("AGI", 0);
+            d.setStat("VIT", pts * vit / 100);
+            d.setStat("DEX", pts - pts * vit / 100);
+            AttributeUpdater.reapply(p);
+            AutoTest.cmd(p, "rpg admin set mob difficulty burst_relief " + rate);
+            p.removeAllEffects();
+            start = p.tickCount;
+        }));
+        AutoTest.await(() -> waited(30), 400, () -> AutoTest.srv(p -> {
+            p.setHealth(p.getMaxHealth());
+            Mob w = m < 0 ? AutoTest.spawn(p, EntityType.WITHER, lv) : mob(p, m, lv, 0, 5);
+            if (m < 0) { w.moveTo(p.getX(), p.getY() + 3, p.getZ() + 12); w.setTarget(p); LIVE.add(w); }
+            w.setNoAi(false);
+            start = p.tickCount;
+            sum[1] = -1;
+            AutoTest.cmd(p, "tick rate 80");
+            WATCH = (e, by) -> {
+                float t = (p.tickCount - start) / 20F;
+                sum[0] += e;
+                if (sum[1] < 0 && sum[0] >= p.getMaxHealth()) sum[1] = t;
+                if (by) log.add(String.format(Locale.ROOT, "%.1f秒:%.1f", t, e));
+                p.setHealth(p.getMaxHealth());
+            };
+        }));
+        AutoTest.await(() -> waited(m < 0 ? 300 : 600), 1200, () -> AutoTest.srv(p -> {
+            WATCH = null;
+            AutoTest.cmd(p, "tick rate 20");
+            AutoTest.check("Boss 遞減" + rate + " Lv." + lv + " 體質" + vit + "% " + (m < 0 ? "凋零" : MOBS[m]), !log.isEmpty(), String.format(Locale.ROOT, "血 %.0f　%.1f 秒倒　15 秒共 %.0f 傷　%s",
+                    p.getMaxHealth(), sum[1], sum[0], log.subList(0, Math.min(12, log.size()))));
+            AutoTest.cmd(p, "rpg admin default mob difficulty burst_relief");
+        }));
+    }
+
+    private interface Watch { void hit(double amount, boolean byMob); }
+    private static Watch WATCH;
+
     private static void gun(ServerPlayer p, String[] gun) {
         ResourceLocation id = ResourceLocation.parse(gun[0]);
         for (int s = 10; s < 34; s++) {
@@ -249,6 +296,7 @@ final class BastionTest {
             AutoTest.step(2, () -> AutoTest.srv(p -> {
                 ready(p, 1);
                 PlayerRpgData d = RpgService.data(p);
+                AutoTest.cmd(p, "rpg admin set mob difficulty crowd_relief 0"); // 各種怪接連出手，不算圍毆
                 int pts = 3 * (lv - 1);
                 d.setLevel(lv);
                 d.setStat("VIT", pts * vit / 100);

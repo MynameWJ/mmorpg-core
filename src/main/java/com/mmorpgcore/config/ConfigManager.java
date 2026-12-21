@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.nio.file.StandardCopyOption;
 import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
@@ -15,7 +16,7 @@ public final class ConfigManager {
     public static final String DIR_NAME = "mmorpg";
 
     /** 平衡數值的版本；提高後，舊設定檔會自動備份並換成新數值。 */
-    public static final int BALANCE_VERSION = 3;
+    public static final int BALANCE_VERSION = 4;
 
     private static volatile RpgMobSetting mob;
     private static volatile String settingText = "";
@@ -66,7 +67,7 @@ public final class ConfigManager {
     private static ConfigFile upgrade(Path path, ConfigFile old, String... keep) throws IOException {
         int version = old.getInt("general", "balance_version", 1);
         if (!Files.exists(path) || version >= BALANCE_VERSION) return old;
-        if (version == 2) return upgradeFrom2(path, old);
+        if (version == 2 || version == 3) return upgradeKeeping(path, old, version);
         Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v" + version + ".toml"));
         if (!Files.exists(backup)) Files.copy(path, backup);
         LOGGER.warn("[MMORPG Core] {} 已升級為新的平衡數值，舊檔備份在 {}", path.getFileName(), backup);
@@ -79,12 +80,17 @@ public final class ConfigManager {
         return kept; // 缺少的項目 (包含版本) 由呼叫端用範本補齊並寫回
     }
 
-    /** 1.5.1：只更新沒被改過的平衡數值，其他設定 (等級方式、合成表、分級…) 全部保留。 */
-    private static ConfigFile upgradeFrom2(Path path, ConfigFile file) throws IOException {
-        Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v2.toml"));
+    /** 1.5.1 / 1.5.2：只更新沒被改過的平衡數值，其他設定 (等級方式、合成表、分級…) 全部保留。 */
+    private static ConfigFile upgradeKeeping(Path path, ConfigFile file, int version) throws IOException {
+        Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v" + version + ".toml"));
         if (!Files.exists(backup)) Files.copy(path, backup);
         file.put("general", "balance_version", String.valueOf(BALANCE_VERSION));
-        if (path.getFileName().toString().startsWith("mob_")) {
+        boolean mob = path.getFileName().toString().startsWith("mob_");
+        if (mob) replace(file, "difficulty", "standard_health_per_level", 0.375, "0.475");
+        else if (file.getStringList("level_bonus", "effects", List.of()).equals(List.of("minecraft:generic.max_health, 0.15, ADD_VALUE, 30"))) {
+            file.remove("level_bonus", "effects"); // 沒改過就換成新的預設
+        }
+        if (mob && version == 2) {
             replace(file, "difficulty", "min_hits", 3, "5");
             replace(file, "tier.NORMAL", "max_hit", 0.7, "0.6");
             replace(file, "tier.ELITE", "max_hit", 0.8, "0.35");

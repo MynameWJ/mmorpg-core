@@ -89,9 +89,11 @@ public final class SettingTemplate {
         t.inlineList("stat_ids", "STR", "INT", "AGI", "VIT").blank();
 
         t.comment("每升一級自動獲得的基礎能力，不用花屬性點 (1 級 = 0)。格式與下方屬性相同：\"屬性ID, 每級數值, 運算方式, 最大總量\"",
-                "預設每級 +0.15 最大生命，60 級約 +9");
+                "預設每級 +0.25 最大生命、+0.02 護甲，60 級約 +15 血、+1.2 護甲，等級上限調高時會繼續加。",
+                "改最大生命時，mob_setting.toml 的 standard_health_per_level 要跟著加一樣多，怪物的單下上限才會同步。",
+                "Minecraft 本身限制最大生命 1024、護甲 30，超過的部分沒有作用");
         t.section("level_bonus");
-        t.list("effects", "minecraft:generic.max_health, 0.15, ADD_VALUE, 30").blank();
+        t.list("effects", "minecraft:generic.max_health, 0.25, ADD_VALUE", "minecraft:generic.armor, 0.02, ADD_VALUE, 10").blank();
 
         stat(t, "STR", "力量",
                 "mmorpgcore:melee_damage, 0.016",
