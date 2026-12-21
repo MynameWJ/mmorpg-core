@@ -3,6 +3,7 @@ package com.mmorpgcore.item;
 import com.mmorpgcore.MmorpgCore;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.util.RpgRules;
+import com.mojang.logging.LogUtils;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
 import net.minecraft.world.level.storage.loot.LootContext;
@@ -110,11 +112,24 @@ public final class TicketSources {
         if (mine.isEmpty() && old.isEmpty()) return;
         all.addAll(mine);
         manager.replaceRecipes(all);
+        clearFastSuiteCache(manager);
         if (!send) return;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             p.connection.send(new ClientboundUpdateRecipesPacket(manager.getOrderedRecipes()));
             p.getRecipeBook().sendInitialRecipeBook(p);
             p.awardRecipes(mine);
+        }
+    }
+
+    /** FastSuite 會記住第一次查到的合成表，replaceRecipes 之後也不更新，新配方要等 /reload 才有效，所以這裡替它清掉。 */
+    private static void clearFastSuiteCache(RecipeManager manager) {
+        if (!manager.getClass().getName().equals("dev.shadowsoffire.fastsuite.AuxRecipeManager")) return;
+        try {
+            var cache = manager.getClass().getDeclaredField("cachedRecipeListMap");
+            cache.setAccessible(true);
+            ((Map<?, ?>) cache.get(manager)).clear();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LogUtils.getLogger().warn("[MMORPG Core] 無法清除 FastSuite 的合成表快取，修改券的合成表後請執行 /reload", e);
         }
     }
 

@@ -14,6 +14,7 @@ import com.tacz.guns.resource.pojo.data.gun.ExtraDamage;
 import com.tacz.guns.resource.pojo.data.gun.FeedType;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.tacz.guns.resource.pojo.data.gun.GunReloadData;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,9 @@ final class TaczCompat {
     private record Fired(ResourceLocation gun, long time) {}
 
     private static final Map<CommonGunIndex, GunCompat.Gun> CACHE = new WeakHashMap<>(); // 槍包重新載入後會是新的物件
+    private static Map<String, Double> medians = Map.of();
+    private static Object mediansKey; // 槍包重新載入後索引會是新的物件，用第一把槍的索引判斷要不要重算
+    private static int mediansSize = -1;
     private static final Map<UUID, Fired> LAST_EXPLOSIVE = new HashMap<>();
 
     /** 爆炸的傷害來源只記錄開槍的人、不記錄子彈，所以發射時先記住是哪一把槍。 */
@@ -62,7 +66,31 @@ final class TaczCompat {
         CommonGunIndex index = TimelessAPI.getCommonGunIndex(id).orElse(null);
         if (index == null) return null;
         synchronized (CACHE) {
-            return CACHE.computeIfAbsent(index, i -> measure(id, i.getGunData()));
+            return CACHE.computeIfAbsent(index, i -> measure(id, i));
+        }
+    }
+
+    static double typeMedian(String type) {
+        var all = TimelessAPI.getAllCommonGunIndex();
+        Object key = all.isEmpty() ? null : all.iterator().next().getValue();
+        synchronized (CACHE) {
+            if (key != mediansKey || all.size() != mediansSize) {
+                Map<String, List<Double>> byType = new HashMap<>();
+                for (Map.Entry<ResourceLocation, CommonGunIndex> e : all) {
+                    GunCompat.Gun g = CACHE.computeIfAbsent(e.getValue(), i -> measure(e.getKey(), i));
+                    byType.computeIfAbsent(g.type(), t -> new ArrayList<>()).add(g.dps());
+                }
+                Map<String, Double> out = new HashMap<>();
+                byType.forEach((t, list) -> {
+                    list.sort(null);
+                    int n = list.size();
+                    out.put(t, n % 2 == 1 ? list.get(n / 2) : (list.get(n / 2 - 1) + list.get(n / 2)) / 2.0);
+                });
+                medians = out;
+                mediansKey = key;
+                mediansSize = all.size();
+            }
+            return medians.getOrDefault(type, 0.0);
         }
     }
 
@@ -75,7 +103,9 @@ final class TaczCompat {
     }
 
     // ------------------------------------------------------------------ 從槍包資料估算威力
-    private static GunCompat.Gun measure(ResourceLocation id, GunData d) {
+    private static GunCompat.Gun measure(ResourceLocation id, CommonGunIndex index) {
+        GunData d = index.getGunData();
+        String type = index.getType() == null ? "" : index.getType();
         BulletData b = d.getBulletData();
         double shot = b.getDamageAmount();
         ExtraDamage extra = b.getExtraDamage();
@@ -94,7 +124,7 @@ final class TaczCompat {
         // 打小怪靠爆發、打 Boss 靠持續輸出，取幾何平均當作這把槍的綜合威力
         double dps = Math.sqrt(burst * sustained);
         LogUtils.getLogger().debug("[MMORPG Core] 槍械 {} 每發 {} 爆發 {} 持續 {}", id, shot, burst, sustained);
-        return new GunCompat.Gun(id, d.getAmmoId(), shot, dps, explosive);
+        return new GunCompat.Gun(id, d.getAmmoId(), shot, dps, explosive, type);
     }
 
     private static double interval(GunData d) {

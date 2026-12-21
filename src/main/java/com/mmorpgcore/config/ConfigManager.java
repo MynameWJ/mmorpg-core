@@ -46,6 +46,7 @@ public final class ConfigManager {
         ConfigTemplate template = SettingTemplate.build();
         ConfigFile existing = upgrade(path, ConfigFile.readFile(path), "class_mode");
         if (!Files.exists(path) || !template.covers(existing)) {
+            for (String old : new String[]{"reference_dps", "quality_min", "quality_max"}) existing.remove("gun", old); // 1.5.0 起改用各類型的標準與軟上下限
             Files.writeString(path, template.render(existing), StandardCharsets.UTF_8);
             LOGGER.info("[MMORPG Core] 已產生 / 更新設定檔: {}", path);
             existing = ConfigFile.readFile(path);

@@ -83,11 +83,11 @@ final class GunTest {
             double min = 1e9, max = 0;
             for (ResourceLocation id : all) {
                 GunCompat.Gun g = GunCompat.gun(id);
-                double v = g.dps() * s.gunFactor(1, g.dps()) / 9;
+                double v = g.dps() * s.gunFactor(1, g) / 9;
                 min = Math.min(min, v);
                 max = Math.max(max, v);
             }
-            AutoTest.check("讀取所有槍械", all.size() > 40 && min >= 0.599 && max <= 1.601,
+            AutoTest.check("讀取所有槍械", all.size() > 40 && min >= 0.35 && max <= 3.0,
                     String.format(Locale.ROOT, "%d 把，強度落差 %.2f~%.2f", all.size(), min, max));
         }));
         for (int level : new int[] {1, 60}) {
@@ -175,7 +175,7 @@ final class GunTest {
         AutoTest.step(15, () -> AutoTest.srv(p -> {
             double lost = 1000 - target.getHealth();
             GunCompat.Gun g = GunCompat.gun(ResourceLocation.fromNamespaceAndPath("tacz", id));
-            double expect = g.shot() * RpgSetting.get().gunFactor(1, g.dps()) * 1.15;
+            double expect = g.shot() * RpgSetting.get().gunFactor(1, g) * 1.15;
             AutoTest.check("爆炸傷害有平衡" + (swap ? " (發射後換手)" : ""), lost > 1 && lost <= expect * 1.6,
                     String.format(Locale.ROOT, "原始 %.0f → 實際 %.1f (預期最多約 %.1f) %s", g.shot(), lost, expect, lastResult));
             target.discard();

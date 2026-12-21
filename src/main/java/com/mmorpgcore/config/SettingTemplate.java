@@ -225,13 +225,21 @@ public final class SettingTemplate {
         t.comment("標準槍枝 (不含屬性加成) 在該等級的每秒傷害。數字越大，所有的槍越強。可用變數：level (玩家等級)、max_level",
                 "預設 1 級 9、60 級約 21，加上屬性後與同級的弓箭相當");
         t.str("dps_formula", "9 + (level - 1) * 0.2").blank();
-        t.comment("標準槍枝的原始每秒傷害 (模組會從槍包的傷害、射速、彈匣、換彈時間自動計算每把槍的數值)");
-        t.entry("reference_dps", "60.0").blank();
-        t.comment("好槍與爛槍的差距：0 = 每把槍都一樣強，1 = 保留槍包原本的全部差距",
-                "quality_min / quality_max = 最弱與最強的槍相對於標準槍枝的倍率，避免特別誇張的槍包破壞平衡");
-        t.entry("quality_spread", "0.5");
-        t.entry("quality_min", "0.6");
-        t.entry("quality_max", "1.6").blank();
+        t.comment("每把槍只跟同類型的槍比較：同類型中等的槍倍率是 1.0，越好的槍越高",
+                "quality_spread = 好槍與爛槍的差距：0 = 同類型的槍都一樣強，1 = 保留槍包原本的全部差距");
+        t.entry("quality_spread", "0.5").blank();
+        t.comment("軟上限 / 軟下限：倍率超過 soft_max 的部分只算 soft_rate (0.5 = 一半)，低於 soft_min 的部分也一樣",
+                "不會鎖死，所以貴的槍還是比較強。soft_rate = 1 不限制，0 = 完全鎖死");
+        t.entry("soft_max", "1.5");
+        t.entry("soft_min", "0.7");
+        t.entry("soft_rate", "0.5").blank();
+        t.comment("各類型的加成：1.15 = 這類槍全部 +15%",
+                "pistol 手槍、smg 衝鋒槍、rifle 步槍、dmr 精確射手步槍、shotgun 霰彈槍、sniper 狙擊槍、mg 機槍、rpg 發射器");
+        RpgSetting.GUN_TYPES.forEach((type, bonus) -> t.entry(type + "_bonus", String.valueOf(bonus)));
+        t.blank();
+        t.comment("各類型標準槍的原始每秒傷害：0 = 自動 (用已安裝的同類型槍的中間值)，加了新槍包會自動重算");
+        RpgSetting.GUN_TYPES.keySet().forEach(type -> t.entry(type + "_reference", "0.0"));
+        t.blank();
         t.comment("子彈命中時回收一發彈藥的機率 (0.6 = 60%)。槍的傷害降低後要打比較多發，用這個補回彈藥成本。神槍手另外 +20%。");
         t.entry("ammo_return", "0.6").blank();
 
@@ -261,6 +269,8 @@ public final class SettingTemplate {
         t.str("bow_formula", "12 + (level - 1) * 0.2");
         t.comment("武器超過上限能發揮多少，算法與 excess_power 相同。例：上限 8.5 時，0.4 會讓攻擊力 20 變成約 12、40 變成約 16");
         t.entry("weapon_excess_power", "0.4").blank();
+        t.comment("怪物等級越高，護甲與盾牌的耐久掉得越快的程度：0 = 和原版一樣，只看怪物原本的傷害；1 = 跟著等級傷害一起放大 (高等級時幾下就壞)");
+        t.entry("mob_wear", "0.0").blank();
 
         // ------------------------------------------------------------ 重製券與加倍券
         t.comment("============================================================",

@@ -118,6 +118,7 @@ public final class AutoTest {
             switch (SCENARIO) {
                 case "host" -> LanTest.host();
                 case "maid" -> MaidFight.steps();
+                case "classes" -> ClassTest.steps();
                 default -> script();
             }
         } else if (at < STEPS.size()) {
@@ -310,21 +311,21 @@ public final class AutoTest {
     }
 
     // ------------------------------------------------------------------ 平衡實測
-    private static final int[] LEVELS = {1, 20, 40, 60};
+    static final int[] LEVELS = {1, 20, 40, 60};
     /** 各等級的參考裝備：護甲材質、劍、鋒利、保護、熟練度 (與 balance/sim.py 相同的假設)。 */
     private static final String[] MATERIAL = {null, "iron", "diamond", "netherite"};
-    private static final int[] PROTECTION = {0, 0, 2, 3};
+    static final int[] PROTECTION = {0, 0, 2, 3};
     private static final int[] SHARPNESS = {0, 0, 2, 5};
-    private static final int[] PROF = {0, 15, 24, 30};
+    static final int[] PROF = {0, 15, 24, 30};
     private static final double[][] START = new double[1][];
 
-    private static Holder<Enchantment> ench(ServerPlayer p, ResourceKey<Enchantment> key) {
+    static Holder<Enchantment> ench(ServerPlayer p, ResourceKey<Enchantment> key) {
         return p.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key);
     }
 
     private static Item item(String name) { return BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(name)); }
 
-    private static void equip(ServerPlayer p, int i) {
+    static void equip(ServerPlayer p, int i) {
         p.getInventory().clearContent();
         String m = MATERIAL[i];
         ItemStack sword = new ItemStack(item((m == null ? "stone" : m) + "_sword"));
@@ -462,7 +463,11 @@ public final class AutoTest {
             equip(p, 0);
             build(p, 0, false);
         }));
-        step(6, () -> srv(AutoTest::ruleChecks));
+        STEPS.add(new Step(6, () -> { // 伺服器卡頓時，等上一套獄髓甲的屬性真的消失
+            boolean[] bare = new boolean[1];
+            srv(p -> bare[0] = p.getAttributeValue(Attributes.ARMOR) < 5);
+            return bare[0];
+        }, () -> srv(AutoTest::ruleChecks), 200));
         step(2, () -> srv(AutoTest::commandChecks));
         step(5, () -> {
             mc().gui.getChat().clearMessages(true);
@@ -471,7 +476,8 @@ public final class AutoTest {
         });
         step(5, () -> mc().setScreen(new ChatScreen("/rpg admin ")));
         step(10, () -> { shot("12_admin"); mc().setScreen(null); });
-        step(2, () -> srv(AutoTest::levelChecks));
+        step(2, () -> srv(AutoTest::wearChecks));
+        step(5, () -> srv(AutoTest::levelChecks));
         panelSteps();
     }
 
@@ -482,6 +488,56 @@ public final class AutoTest {
         double tol = apothic ? 0.15 : 0.25;
         check("平衡 Lv." + LEVELS[i] + " " + name, Math.abs(index / target - 1) <= tol,
                 String.format("強度 %.2f (目標 %.1f)　擊殺 %.1f 秒　每擊 %.0f%% 血", index, target, r[0], r[1] * 100));
+    }
+
+    /** 耐久 III 鑽石胸甲被同級怪打，每下掉多少耐久。舊 = 耐久跟著怪物等級放大。 */
+    static void wearChecks(ServerPlayer p) {
+        PlayerRpgData d = RpgService.data(p);
+        int before = d.getLevel();
+        Object[][] mobs = {{"殭屍", EntityType.ZOMBIE, 3F}, {"凋零骷髏", EntityType.WITHER_SKELETON, 8F}, {"監守者", EntityType.WARDEN, 30F}, {"苦力怕爆炸", EntityType.CREEPER, 43F}};
+        for (int level : LEVELS) {
+            d.setLevel(level);
+            for (Object[] m : mobs) {
+                @SuppressWarnings("unchecked") Mob mob = spawn(p, (EntityType<? extends Mob>) m[1], level);
+                double[] loss = new double[2];
+                double raw = (Float) m[2] * mob.getData(ModAttachments.MOB_DATA).getDamage();
+                for (int k = 0; k < 2; k++) {
+                    cmd(p, "rpg admin set setting gear mob_wear " + (1 - k));
+                    for (int i = 0; i < 60; i++) {
+                        ItemStack chest = new ItemStack(Items.DIAMOND_CHESTPLATE);
+                        chest.enchant(ench(p, Enchantments.UNBREAKING), 3);
+                        p.setItemSlot(EquipmentSlot.CHEST, chest);
+                        p.setHealth(p.getMaxHealth());
+                        p.invulnerableTime = 0;
+                        p.hurt(m[1] == EntityType.CREEPER ? p.damageSources().explosion(mob, mob) : p.damageSources().mobAttack(mob), (Float) m[2]);
+                        ItemStack now = p.getItemBySlot(EquipmentSlot.CHEST);
+                        loss[k] += (now.isEmpty() ? chest.getMaxDamage() : now.getDamageValue()) / 60.0;
+                    }
+                }
+                int max = Items.DIAMOND_CHESTPLATE.getDefaultInstance().getMaxDamage();
+                check("護甲耐久 Lv." + level + " " + m[0], loss[1] <= Math.max(1, (Float) m[2] / 4) + 0.01,
+                        String.format("減傷前傷害 %.0f　每下掉 舊 %.1f (約 %.0f 下壞) → 新 %.1f (約 %.0f 下壞)", raw, loss[0], max / loss[0], loss[1], max / loss[1]));
+                mob.discard();
+            }
+        }
+        cmd(p, "rpg admin default setting gear mob_wear");
+        p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        p.setHealth(p.getMaxHealth());
+        d.setLevel(before);
+    }
+
+    /** 以目前的戰士為 1.0，怪物的強度 = sqrt(打死牠的時間 x 牠打你的痛度，各自和原版相比)。 */
+    static void mobStrength(ServerPlayer p, int i) {
+        Object[][] mobs = {{"一般 殭屍", EntityType.ZOMBIE, 3F}, {"菁英 凋零骷髏", EntityType.WITHER_SKELETON, 8F},
+                {"Boss 監守者", EntityType.WARDEN, 12F}, {"Boss 凋零", EntityType.WITHER, 8F}};
+        for (Object[] m : mobs) {
+            @SuppressWarnings("unchecked") EntityType<? extends Mob> type = (EntityType<? extends Mob>) m[1];
+            double[] r = fight(p, type, LEVELS[i], (float) m[2]);
+            Mob x = spawn(p, type, LEVELS[i]);
+            check("怪物 Lv." + LEVELS[i] + " " + m[0], true, String.format("戰士打死 %.1f 秒　每擊 %.1f%% 血　怪血 %.0f",
+                    r[0], r[1] * 100, x.getMaxHealth() * x.getData(ModAttachments.MOB_DATA).getGuard()));
+            x.discard();
+        }
     }
 
     private static double fall(ServerPlayer p) {
@@ -605,7 +661,7 @@ public final class AutoTest {
     private static void panelSteps() {
         step(5, () -> srv(p -> cmd(p, "rpg admin")));
         when(() -> admin() != null, () -> check("/rpg admin 開啟管理介面", admin() != null, ""));
-        step(5, () -> { shot("20_admin_difficulty"); tap("mob|difficulty|player+"); tap("mob|difficulty|suppression_per_level"); });
+        when(() -> admin().press("mob|difficulty|player+"), () -> { shot("20_admin_difficulty"); tap("mob|difficulty|suppression_per_level"); }); // 等第一個畫面畫出來
         step(3, () -> { type("2.5"); mc().screen.keyPressed(257, 0, 0); });
         step(3, () -> {
             check("套用前不會生效", admin().state().startsWith("2|") && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-9, admin().state());
@@ -671,7 +727,22 @@ public final class AutoTest {
             boolean any = ModCompat.isLoaded("tacz") || ModCompat.isLoaded("touhou_little_maid");
             check("沒裝槍械與女僕時不顯示該頁", admin().press("page_GUN_MAID") == any, "");
         });
-        step(5, () -> { shot("27_admin_gun_maid"); tap("page_PLAYERS"); });
+        if (ModCompat.isLoaded("tacz")) {
+            step(5, () -> { shot("27_admin_gun_maid"); tap("setting|gun|soft_max+"); });
+            when(() -> admin().press("apply"), () -> {}); // 卡頓時一幀會跑好幾個 tick，等按鈕亮起
+            when(() -> admin().state().startsWith("0|"), () -> {
+                double v = ConfigManager.view(false).getDouble("gun", "soft_max", 0);
+                check("介面調整槍械軟上限", Math.abs(v - 1.55) < 1e-6, v + " " + admin().state());
+                tap("setting|gun|soft_max~");
+            });
+            when(() -> admin().press("apply"), () -> {}); // 卡頓時一幀會跑好幾個 tick，等按鈕亮起
+            when(() -> admin().state().startsWith("0|"), () -> {
+                check("還原槍械軟上限", ConfigManager.view(false).getDouble("gun", "soft_max", 0) == 1.5, admin().state());
+                admin().mouseScrolled(admin().width * 0.6, admin().height * 0.5, 0, -6);
+            });
+            step(5, () -> shot("33_admin_gun_types"));
+        }
+        step(5, () -> { shot("27_admin_gun_maid_end"); tap("page_PLAYERS"); });
         when(() -> admin().press("amount"), () -> check("管理介面點擊 amount", true, ""));
         step(2, () -> { type("12"); tap("p_level"); });
         step(15, () -> {

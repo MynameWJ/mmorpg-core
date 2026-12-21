@@ -138,6 +138,11 @@ public final class ConfigFile {
         data.remove(section);
     }
 
+    public void remove(String section, String key) {
+        Map<String, String> m = data.get(section);
+        if (m != null) m.remove(key);
+    }
+
     public Set<String> sections() {
         return Collections.unmodifiableSet(data.keySet());
     }

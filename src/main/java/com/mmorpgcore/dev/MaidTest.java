@@ -249,7 +249,7 @@ final class MaidTest {
                 boolean gained = data().getXp() > 0 || level == 60;
                 AutoTest.check("女僕拿 AK47 Lv." + level, !GunTest.target.isAlive() && sec >= 1 && sec < 8 && ammo > 0 && gained,
                         String.format(Locale.ROOT, "%.1f 秒、%d 發、回收 %d 發、每發約 %.2f %s", sec, shots, ammo,
-                                g.shot() * RpgSetting.get().gunFactor(level, g.dps()) * RpgSetting.get().maidDamage(level), GunTest.lastResult));
+                                g.shot() * RpgSetting.get().gunFactor(level, g) * RpgSetting.get().maidDamage(level), GunTest.lastResult));
                 GunTest.target.discard();
             }));
         }

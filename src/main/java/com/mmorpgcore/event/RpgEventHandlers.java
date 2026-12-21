@@ -541,7 +541,7 @@ public final class RpgEventHandlers {
 
     /** 槍械：先換算成符合等級的強度，再加上屬性、熟練度與職業加成。 */
     private static double gunMultiplier(RpgSetting s, PlayerRpgData data, GunCompat.Gun gun) {
-        return s.gunFactor(data.getLevel(), gun.dps())
+        return s.gunFactor(data.getLevel(), gun)
                 * Math.max(0.0D, 1.0D + s.virtualBonus(data, "ranged_damage") + s.virtualBonus(data, "gun_damage")
                 + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED));
     }

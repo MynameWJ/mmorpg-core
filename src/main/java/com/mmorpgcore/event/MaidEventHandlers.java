@@ -78,7 +78,7 @@ public final class MaidEventHandlers {
     private static double multiplier(MaidRpgData data, GunCompat.Gun gun) {
         RpgSetting s = RpgSetting.get();
         double growth = s.maidDamage(data.getLevel());
-        return gun == null ? growth : growth * s.gunFactor(data.getLevel(), gun.dps());
+        return gun == null ? growth : growth * s.gunFactor(data.getLevel(), gun);
     }
 
     /** 女僕的子彈命中時，同樣有機率回收彈藥到她的背包。 */

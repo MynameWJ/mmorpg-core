@@ -12,7 +12,13 @@ import net.minecraft.world.entity.Mob;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.ArmorHurtEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
+import com.mmorpgcore.config.RpgSetting;
+import com.mmorpgcore.data.MobLevelData;
+import java.util.List;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -41,6 +47,29 @@ public final class GearEventHandlers {
         else return;
         event.addReductionModifier(DamageContainer.Reduction.ENCHANTMENTS,
                 (container, reduction) -> (float) (reduction * GearScaling.protectionFactor(target, level, source)));
+    }
+
+    /** 原版依「減傷前的傷害」扣護甲耐久，怪物的等級倍率會讓高等級時幾下就壞，所以這裡除回去。 */
+    @SubscribeEvent
+    public static void onArmorHurt(ArmorHurtEvent event) {
+        double wear = wear(event.getDamageSource());
+        if (wear <= 1.0D) return;
+        for (EquipmentSlot slot : List.copyOf(event.getArmorMap().keySet())) {
+            float damage = event.getNewDamage(slot);
+            if (damage > 1.0F) event.setNewDamage(slot, (float) Math.max(1.0D, damage / wear));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onShieldBlock(LivingShieldBlockEvent event) {
+        double wear = wear(event.getDamageSource());
+        if (wear > 1.0D && event.getBlocked()) event.setShieldDamage((float) (event.shieldDamage() / wear));
+    }
+
+    private static double wear(DamageSource source) {
+        MobLevelData mob = RpgEventHandlers.levelData(source.getEntity());
+        if (mob == null || mob.getDamage() <= 1.0D) return 1.0D;
+        return mob.getDamage() / (1.0D + (mob.getDamage() - 1.0D) * RpgSetting.get().gearMobWear());
     }
 
     @SubscribeEvent

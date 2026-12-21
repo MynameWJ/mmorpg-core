@@ -1,5 +1,6 @@
 package com.mmorpgcore.config;
 
+import com.mmorpgcore.compat.GunCompat;
 import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.util.ModCompat;
 import com.mmorpgcore.util.RpgRules;
@@ -106,6 +107,7 @@ public final class RpgSetting {
     private List<String> lootOnly = List.of();
     private List<String> lootExclude = List.of();
 
+    private double gearMobWear;
     private boolean gearEnabled;
     private Expr gearArmor;
     private Expr gearToughness;
@@ -125,10 +127,14 @@ public final class RpgSetting {
     private static final String DEFAULT_GUN_DPS = "9 + (level - 1) * 0.2";
     private boolean gunBalance;
     private Expr gunDps;
-    private double gunReference;
+    /** 槍械類型 (TaC Zero 的 type) 與預設加成。 */
+    public static final Map<String, Double> GUN_TYPES = gunTypes();
     private double gunSpread;
-    private double gunMin;
-    private double gunMax;
+    private double gunSoftMin;
+    private double gunSoftMax;
+    private double gunSoftRate;
+    private final Map<String, Double> gunTypeBonus = new java.util.HashMap<>();
+    private final Map<String, Double> gunTypeReference = new java.util.HashMap<>();
     private double gunAmmoReturn;
 
     static final String RUNTIME = "runtime";
@@ -274,13 +280,18 @@ public final class RpgSetting {
         // ---- 槍械 ----
         s.gunBalance = f.getBool("gun", "enabled", true);
         s.gunDps = expr(f, "gun", "dps_formula", DEFAULT_GUN_DPS, LEVEL_VARS);
-        s.gunReference = Math.max(1.0, f.getDouble("gun", "reference_dps", 60.0));
         s.gunSpread = Math.max(0.0, Math.min(1.0, f.getDouble("gun", "quality_spread", 0.5)));
-        s.gunMin = Math.max(0.0, f.getDouble("gun", "quality_min", 0.6));
-        s.gunMax = Math.max(s.gunMin, f.getDouble("gun", "quality_max", 1.6));
+        s.gunSoftMin = Math.max(0.0, f.getDouble("gun", "soft_min", 0.7));
+        s.gunSoftMax = Math.max(s.gunSoftMin, f.getDouble("gun", "soft_max", 1.5));
+        s.gunSoftRate = Math.max(0.0, Math.min(1.0, f.getDouble("gun", "soft_rate", 0.5)));
+        GUN_TYPES.forEach((type, bonus) -> {
+            s.gunTypeBonus.put(type, Math.max(0.0, f.getDouble("gun", type + "_bonus", bonus)));
+            s.gunTypeReference.put(type, Math.max(0.0, f.getDouble("gun", type + "_reference", 0.0)));
+        });
         s.gunAmmoReturn = Math.max(0.0, f.getDouble("gun", "ammo_return", 0.6));
 
         // ---- 女僕 ----
+        s.gearMobWear = Math.max(0.0, Math.min(1.0, f.getDouble("gear", "mob_wear", 0.0)));
         s.gearEnabled = f.getBool("gear", "enabled", true);
         s.gearArmor = expr(f, "gear", "armor_formula", DEFAULT_GEAR_ARMOR, LEVEL_VARS);
         s.gearToughness = expr(f, "gear", "toughness_formula", DEFAULT_GEAR_TOUGHNESS, LEVEL_VARS);
@@ -498,6 +509,9 @@ public final class RpgSetting {
 
     // ------------------------------------------------------------------ 女僕
     public boolean maidEnabled() { return maidEnabled; }
+    /** 怪物的等級傷害倍率，有多少會算進護甲與盾牌的耐久損耗。 */
+    public double gearMobWear() { return gearMobWear; }
+
     public double maidHealthPerLevel() { return maidHealth; }
     public double maidArmorPerLevel() { return maidArmor; }
 
@@ -509,12 +523,35 @@ public final class RpgSetting {
     }
 
     // ------------------------------------------------------------------ 槍械
-    /** 槍械傷害倍率：把原始每秒傷害 rawDps 換算成該等級應有的強度，好槍保留一部分優勢。 */
-    public double gunFactor(int level, double rawDps) {
-        if (!gunBalance || rawDps <= 0.0) return 1.0;
-        double quality = Math.max(gunMin, Math.min(gunMax, Math.pow(rawDps / gunReference, gunSpread)));
+    private static Map<String, Double> gunTypes() {
+        Map<String, Double> m = new java.util.LinkedHashMap<>();
+        m.put("pistol", 0.9);
+        m.put("smg", 1.0);
+        m.put("rifle", 1.0);
+        m.put("dmr", 1.0);
+        m.put("shotgun", 1.0);
+        m.put("sniper", 1.15);
+        m.put("mg", 1.0);
+        m.put("rpg", 1.0);
+        return java.util.Collections.unmodifiableMap(m);
+    }
+
+    /** 槍的強度：1.0 = 同類型的標準槍。超過軟上限 (或低於軟下限) 的部分只算一部分，不會鎖死。 */
+    public double gunQuality(GunCompat.Gun gun) {
+        double reference = gunTypeReference.getOrDefault(gun.type(), 0.0);
+        if (reference <= 0.0) reference = GunCompat.typeMedian(gun.type());
+        if (reference <= 0.0) reference = 60.0;
+        double q = Math.pow(gun.dps() / reference, gunSpread);
+        if (q > gunSoftMax) q = gunSoftMax + (q - gunSoftMax) * gunSoftRate;
+        else if (q < gunSoftMin) q = gunSoftMin - (gunSoftMin - q) * gunSoftRate;
+        return q * gunTypeBonus.getOrDefault(gun.type(), 1.0);
+    }
+
+    /** 槍械傷害倍率：把這把槍的原始傷害換算成該等級應有的強度，好槍保留優勢。 */
+    public double gunFactor(int level, GunCompat.Gun gun) {
+        if (!gunBalance || gun.dps() <= 0.0) return 1.0;
         double target = gunDps.eval(Map.of("level", (double) level, "max_level", (double) maxLevel));
-        return Math.max(0.0, target) * quality / rawDps;
+        return Math.max(0.0, target) * gunQuality(gun) / gun.dps();
     }
 
     /** 每發命中回收一發彈藥的機率 (不含職業加成)。槍械平衡關閉時沒有。 */

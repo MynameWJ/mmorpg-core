@@ -291,7 +291,8 @@ public final class AdminScreen extends PanelScreen {
                 of(false, "gear", "weapon_formula", "近戰武器上限", Type.TEXT),
                 of(false, "gear", "bow_formula", "弓箭上限", Type.TEXT),
                 num(false, "gear", "excess_power", "防具超過發揮程度", "0.05"),
-                num(false, "gear", "weapon_excess_power", "武器超過發揮程度", "0.05"));
+                num(false, "gear", "weapon_excess_power", "武器超過發揮程度", "0.05"),
+                pct(false, "gear", "mob_wear", "耐久隨怪物等級加快", "0.05"));
     }
 
     private static List<Row> gunMaidRows() {
@@ -300,7 +301,18 @@ public final class AdminScreen extends PanelScreen {
             out.addAll(List.of(of(false, "gun", "enabled", "啟用槍械平衡", Type.BOOL),
                     of(false, "gun", "dps_formula", "槍械每秒傷害", Type.TEXT),
                     num(false, "gun", "quality_spread", "好槍與爛槍差距", "0.05"),
+                    num(false, "gun", "soft_max", "軟上限從多少開始", "0.05"),
+                    num(false, "gun", "soft_min", "軟下限從多少開始", "0.05"),
+                    pct(false, "gun", "soft_rate", "超過上下限算幾成", "0.05"),
                     pct(false, "gun", "ammo_return", "命中回收彈藥", "0.05")));
+            Map<String, String> names = Map.of("pistol", "手槍", "smg", "衝鋒槍", "rifle", "步槍", "dmr", "精確射手步槍",
+                    "shotgun", "霰彈槍", "sniper", "狙擊槍", "mg", "機槍", "rpg", "發射器");
+            for (String type : RpgSetting.GUN_TYPES.keySet()) {
+                out.add(num(false, "gun", type + "_bonus", names.get(type) + "加成", "0.05"));
+            }
+            for (String type : RpgSetting.GUN_TYPES.keySet()) {
+                out.add(num(false, "gun", type + "_reference", names.get(type) + "標準 (0=自動)", "5"));
+            }
         }
         if (maid()) out.addAll(List.of(of(false, "maid", "enabled", "啟用女僕等級", Type.BOOL),
                 num(false, "maid", "xp_min", "女僕經驗資質下限", "0.05"),

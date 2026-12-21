@@ -14,8 +14,8 @@ import net.minecraft.world.item.ItemStack;
 public final class GunCompat {
     private GunCompat() {}
 
-    /** shot = 一發 (含全部彈丸與爆炸) 的原始傷害；dps = 綜合每秒傷害。 */
-    public record Gun(ResourceLocation id, ResourceLocation ammo, double shot, double dps, boolean explosive) {}
+    /** shot = 一發 (含全部彈丸與爆炸) 的原始傷害；dps = 綜合每秒傷害；type = 槍包標的類型 (pistol、sniper…)。 */
+    public record Gun(ResourceLocation id, ResourceLocation ammo, double shot, double dps, boolean explosive, String type) {}
 
     private static boolean broken;
 
@@ -43,6 +43,9 @@ public final class GunCompat {
     }
 
     public static Gun gun(ResourceLocation id) { return call(() -> TaczCompat.gun(id), null); }
+
+    /** 同類型所有槍的原始每秒傷害中間值，當作這類槍的「標準槍」；沒有資料時回傳 0。 */
+    public static double typeMedian(String type) { return call(() -> TaczCompat.typeMedian(type), 0.0); }
 
     public static List<ResourceLocation> allGuns() { return call(TaczCompat::allGuns, List.of()); }
 
