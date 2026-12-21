@@ -78,6 +78,7 @@ public final class RpgService {
             d.setXp(0.0D); // 滿級，或達到單次升等上限：多出來的不保留
         }
         if (leveled) {
+            AttributeUpdater.reapply(player); // 每級自動獲得的基礎能力
             player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
                     SoundSource.PLAYERS, 1.0F, 1.0F);
             player.sendSystemMessage(Component.literal(

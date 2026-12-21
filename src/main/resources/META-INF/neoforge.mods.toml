@@ -25,6 +25,13 @@ versionRange = "[1.21.1]"
 ordering = "NONE"
 side = "BOTH"
 
+[[mixins]]
+config = "mmorpgcore.mixins.json"
+
+# 只在有安裝對應模組時生效
+[[mixins]]
+config = "mmorpgcore.compat.mixins.json"
+
 # ---------- 以下全部是選配：沒安裝也能玩 ----------
 # irons_spellbooks / ars_nouveau 任一有裝 → 法師；tacz 有裝 → 神槍手；都沒裝 → 弓箭手
 [[dependencies.mmorpgcore]]

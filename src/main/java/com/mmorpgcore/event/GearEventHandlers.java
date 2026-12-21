@@ -68,8 +68,8 @@ public final class GearEventHandlers {
 
     private static double wear(DamageSource source) {
         MobLevelData mob = RpgEventHandlers.levelData(source.getEntity());
-        if (mob == null || mob.getDamage() <= 1.0D) return 1.0D;
-        return mob.getDamage() / (1.0D + (mob.getDamage() - 1.0D) * RpgSetting.get().gearMobWear());
+        if (mob == null || mob.getLastHit() <= 1.0D) return 1.0D;
+        return mob.getLastHit() / (1.0D + (mob.getLastHit() - 1.0D) * RpgSetting.get().gearMobWear());
     }
 
     @SubscribeEvent

@@ -6,6 +6,7 @@ import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.network.AdminEditPayload;
 import com.mmorpgcore.network.AllocateStatPayload;
+import com.mmorpgcore.network.PartyPayload;
 import com.mmorpgcore.network.RequestSyncPayload;
 import com.mmorpgcore.network.SelectIdentityPayload;
 import com.mmorpgcore.util.RpgFormat;
@@ -38,7 +39,8 @@ import org.joml.Vector3f;
  */
 public class RpgStatusScreen extends PanelScreen {
     private enum Tab {
-        STATS("屬性", "STR"), PROFS("熟練", RpgRules.CRAFT_LIFE), TALENT("天賦", "TALENT"), FOOD("美食", RpgRules.CHEF);
+        STATS("屬性", "STR"), PROFS("熟練", RpgRules.CRAFT_LIFE), TALENT("天賦", "TALENT"), FOOD("美食", RpgRules.CHEF),
+        PARTY("隊伍", RpgRules.HUMAN);
 
         final String title;
         final String icon;
@@ -260,6 +262,7 @@ public class RpgStatusScreen extends PanelScreen {
             case PROFS -> drawProfs(g, d, x + 5, y + 5, rw - 10, ch - 10);
             case TALENT -> drawTalent(g, d, x + 5, y + 5, rw - 10, ch - 10);
             case FOOD -> drawFood(g, d, x + 5, y + 5, rw - 10, ch - 10);
+            case PARTY -> drawParty(g, x + 5, y + 5, rw - 10, ch - 10);
         }
     }
 
@@ -479,6 +482,183 @@ public class RpgStatusScreen extends PanelScreen {
         Theme.icon(g, icon, x + 5, y + 4, 22);
         Theme.text(g, name, x + 32, y + 11, Theme.GOLD);
         Theme.right(g, kind, x + bw - 6, y + 11, Theme.SUB);
+    }
+
+    // ---------------- 隊伍 ----------------
+    private static int partyView; // 0 = 隊員，1 = 傷害總表，2 = Boss
+    private static final String[] PARTY_VIEWS = {"隊員", "傷害總表", "Boss"};
+
+    private static void party(String command) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null) connection.sendCommand("rpg party " + command);
+    }
+
+    private void drawParty(GuiGraphics g, int x, int y, int cw, int ch) {
+        PartyPayload now = PartyPayload.current;
+        int vw = 54;
+        for (int i = 0; i < PARTY_VIEWS.length; i++) {
+            int view = i;
+            button(g, "party_view_" + i, PARTY_VIEWS[i], x + i * (vw + 3), y, vw, 16, true,
+                    partyView == i ? Theme.GOLD : Theme.BORDER, () -> {
+                        partyView = view;
+                        scroll = 0;
+                    });
+        }
+        int top = y + 20;
+        int bh = ch - 20;
+        if (partyView == 2) {
+            drawBoss(g, now.boss(), x, top, cw, bh);
+            return;
+        }
+        if (!RpgSetting.get().partyEnabled()) {
+            Theme.center(g, "伺服器沒有開放組隊", x + cw / 2, top + bh / 2 - 4, Theme.SUB);
+            return;
+        }
+        if (partyView == 1) drawTotals(g, now, x, top, cw, bh);
+        else drawMembers(g, now, x, top, cw, bh);
+    }
+
+    private static String myName() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p == null ? "" : p.getScoreboardName();
+    }
+
+    private void drawMembers(GuiGraphics g, PartyPayload now, int x, int y, int cw, int ch) {
+        RpgSetting s = RpgSetting.get();
+        Minecraft mc = Minecraft.getInstance();
+        String me = myName();
+        List<PartyPayload.Member> members = now.members();
+        boolean leader = members.isEmpty() || members.get(0).name().equals(me);
+        int top = y;
+        if (!now.inviter().isEmpty()) {
+            Theme.panel(g, x, top, cw, 20, 0xFF4A3D1C, Theme.GOLD);
+            Theme.text(g, Theme.fit(now.inviter() + " 邀請你組隊", cw - 92), x + 6, top + 6, Theme.GOLD);
+            button(g, "party_accept", "接受", x + cw - 84, top + 2, 38, 16, true, Theme.GREEN, () -> party("accept"));
+            button(g, "party_decline", "拒絕", x + cw - 42, top + 2, 38, 16, true, Theme.RED, () -> party("decline"));
+            top += 24;
+        }
+        if (members.isEmpty()) {
+            Theme.text(g, "還沒有隊伍，邀請別人就會自動建立", x + 1, top + 4, Theme.GOLD);
+        } else {
+            Theme.text(g, members.size() + " / " + s.partyMaxSize() + " 人", x + 1, top + 4, Theme.GOLD);
+            boolean fire = now.friendlyFire();
+            button(g, "party_fire", "友傷：" + (fire ? "開" : "關"), x + cw - 146, top, 60, 16, leader,
+                    fire ? Theme.RED : Theme.GREEN, () -> party("friendlyfire " + (fire ? "off" : "on")));
+            int even = now.even();
+            button(g, "party_share", "分配：" + (even >= 100 ? "平均" : even <= 0 ? "看傷害" : "混合"), x + cw - 217, top, 68, 16, leader, Theme.BLUE,
+                    () -> party("share " + (even >= 100 ? "damage" : even <= 0 ? "mixed" : "even")));
+            if (leader) button(g, "party_disband", "解散", x + cw - 83, top, 40, 16, true, Theme.RED, () -> party("disband"));
+            button(g, "party_leave", "離開", x + cw - 40, top, 40, 16, true, Theme.BORDER, () -> party("leave"));
+        }
+        top += 20;
+        // 隊友在上，下面接可以邀請的人，共用一個捲動區
+        List<String> others = new ArrayList<>();
+        boolean canInvite = leader && members.size() < s.partyMaxSize();
+        if (canInvite && mc.getConnection() != null) {
+            for (var p : mc.getConnection().getOnlinePlayers()) {
+                String n = p.getProfile().getName();
+                if (!n.equals(me) && members.stream().noneMatch(m -> m.name().equals(n))) others.add(n);
+            }
+            others.sort(String.CASE_INSENSITIVE_ORDER);
+        }
+        int vh = y + ch - 12 - top;
+        int rowH = 21;
+        scrollArea(g, x, top, cw, vh, members.size() * rowH + (leader ? 14 + Math.max(1, others.size()) * rowH : 0));
+        clip(g, x, top, cw, vh);
+        int ry = top - scroll;
+        int inner = cw - 6;
+        for (int i = 0; i < members.size(); i++, ry += rowH) {
+            PartyPayload.Member m = members.get(i);
+            boolean near = m.state() == PartyPayload.NEAR;
+            Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, i == 0 ? Theme.GOLD : Theme.BORDER);
+            Theme.text(g, Theme.fit(m.name(), 76), x + 5, ry + 6, near ? Theme.TEXT : Theme.DIM);
+            if (m.state() == PartyPayload.OFFLINE) Theme.text(g, "離線", x + 86, ry + 6, Theme.DIM);
+            else {
+                Theme.text(g, "Lv." + m.level(), x + 86, ry + 6, Theme.GREEN);
+                if (near) Theme.bar(g, x + 120, ry + 6, Math.max(20, inner - 120 - (leader && i > 0 ? 92 : 46)), 7, m.health(), Theme.RED);
+                else Theme.text(g, "太遠，分不到", x + 120, ry + 6, Theme.DIM);
+            }
+            if (i == 0) Theme.right(g, "隊長", x + inner - 6, ry + 6, Theme.GOLD);
+            else if (leader && shown(ry, rowH, top, vh)) {
+                button(g, "party_leader_" + m.name(), "升隊長", x + inner - 80, ry + 1, 40, 17, true, Theme.BORDER, () -> party("leader " + m.name()));
+                button(g, "party_kick_" + m.name(), "踢出", x + inner - 38, ry + 1, 36, 17, true, Theme.BORDER, () -> party("kick " + m.name()));
+            }
+        }
+        if (leader) {
+            Theme.text(g, "邀請線上玩家", x + 1, ry + 3, Theme.SUB);
+            ry += 14;
+            if (others.isEmpty()) Theme.text(g, canInvite ? "目前沒有可以邀請的人" : "隊伍已滿", x + 5, ry + 5, Theme.DIM);
+            for (String n : others) {
+                Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, Theme.BORDER);
+                Theme.text(g, Theme.fit(n, inner - 60), x + 5, ry + 6, Theme.TEXT);
+                if (shown(ry, rowH, top, vh)) {
+                    button(g, "party_invite_" + n, "邀請", x + inner - 38, ry + 1, 36, 17, true, Theme.GREEN, () -> party("invite " + n));
+                }
+                ry += rowH;
+            }
+        }
+        g.disableScissor();
+        String each = EffectText.trim(s.partyBonus() * 100);
+        Theme.text(g, Theme.fit(members.isEmpty() ? "同維度 " + EffectText.trim(s.partyRange()) + " 格內一起分經驗，每多一人總經驗 +" + each + "%"
+                : "目前總經驗 +" + EffectText.trim(Math.round(now.bonus() * 1000) / 10.0) + "% (附近每多一人 +" + each + "%)", cw),
+                x + 1, y + ch - 9, now.bonus() > 0 ? Theme.GREEN : Theme.SUB);
+    }
+
+    /** 按鈕要完整露出才能按，避免按到捲動區外面。 */
+    private static boolean shown(int ry, int rowH, int top, int vh) {
+        return ry >= top - 2 && ry + rowH <= top + vh + 4;
+    }
+
+    private void drawTotals(GuiGraphics g, PartyPayload now, int x, int y, int cw, int ch) {
+        if (now.members().isEmpty()) {
+            Theme.center(g, "組隊後才會統計隊友的總傷害", x + cw / 2, y + ch / 2 - 4, Theme.SUB);
+            return;
+        }
+        List<PartyPayload.Hit> hits = new ArrayList<>();
+        for (PartyPayload.Member m : now.members()) hits.add(new PartyPayload.Hit(m.name() + (m.heal() >= 1F ? "  (補血 " + big(m.heal()) + ")" : ""), m.damage()));
+        hits.sort(Comparator.comparing(PartyPayload.Hit::damage).reversed());
+        if (now.members().get(0).name().equals(myName())) {
+            button(g, "party_reset", "歸零", x + cw - 40, y, 40, 16, true, Theme.BORDER, () -> party("reset"));
+        }
+        Theme.text(g, "全隊 " + damageTable(g, hits, x, y + 20, cw, ch - 20) + " 傷害", x + 1, y + 4, Theme.GOLD);
+    }
+
+    private void drawBoss(GuiGraphics g, PartyPayload.Boss boss, int x, int y, int cw, int ch) {
+        if (boss.name().isEmpty()) {
+            Theme.center(g, "還沒打過 Boss，打到後會列出每個人的傷害", x + cw / 2, y + ch / 2 - 4, Theme.SUB);
+            return;
+        }
+        boolean dead = boss.health() <= 0F;
+        Theme.text(g, Theme.fit(boss.name(), cw - 100), x + 1, y + 2, Theme.GOLD);
+        Theme.right(g, dead ? "已擊敗" : String.format(Locale.ROOT, "%.0f / %.0f", boss.health(), boss.maxHealth()),
+                x + cw - 1, y + 2, dead ? Theme.GREEN : Theme.TEXT);
+        Theme.bar(g, x, y + 13, cw, 6, boss.health() / Math.max(1F, boss.maxHealth()), Theme.RED);
+        damageTable(g, boss.hits(), x, y + 24, cw, ch - 24);
+    }
+
+    /** 傷害排行，回傳總傷害的文字。 */
+    private String damageTable(GuiGraphics g, List<PartyPayload.Hit> hits, int x, int y, int cw, int ch) {
+        double total = hits.stream().mapToDouble(PartyPayload.Hit::damage).sum();
+        double best = Math.max(1.0, hits.stream().mapToDouble(PartyPayload.Hit::damage).max().orElse(1.0));
+        int rowH = 24;
+        scrollArea(g, x, y, cw, ch, hits.size() * rowH);
+        clip(g, x, y, cw, ch);
+        int inner = cw - 6;
+        for (int i = 0; i < hits.size(); i++) {
+            PartyPayload.Hit hit = hits.get(i);
+            int ry = y + i * rowH - scroll;
+            boolean me = hit.name().equals(myName()) || hit.name().startsWith(myName() + "  (");
+            Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, me ? Theme.GOLD : Theme.BORDER);
+            Theme.text(g, Theme.fit((i + 1) + ". " + hit.name(), inner - 110), x + 5, ry + 3, me ? Theme.GOLD : Theme.TEXT);
+            Theme.right(g, big(hit.damage()) + String.format(Locale.ROOT, "  %.0f%%", total <= 0 ? 0 : hit.damage() / total * 100), x + inner - 5, ry + 3, Theme.TEXT);
+            Theme.bar(g, x + 5, ry + 14, inner - 10, 5, hit.damage() / best, i == 0 ? Theme.GOLD : Theme.BLUE);
+        }
+        g.disableScissor();
+        return big(total);
+    }
+
+    private static String big(double v) {
+        return v >= 1_000_000 ? String.format(Locale.ROOT, "%.1f 萬", v / 10000) : String.format(Locale.ROOT, "%,.0f", v);
     }
 
     // ---------------- 美食 ----------------

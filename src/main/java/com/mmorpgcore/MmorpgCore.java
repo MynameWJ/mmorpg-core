@@ -1,6 +1,8 @@
 package com.mmorpgcore;
 
 import com.mmorpgcore.compat.MaidCompat;
+import com.mmorpgcore.compat.SpellCompat;
+import com.mmorpgcore.util.ModCompat;
 import com.mmorpgcore.config.ConfigManager;
 import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.item.ModItems;
@@ -29,5 +31,6 @@ public class MmorpgCore {
     private void commonSetup(FMLCommonSetupEvent event) {
         ConfigManager.loadAll();
         event.enqueueWork(MaidCompat::init);
+        if (ModCompat.isLoaded(ModCompat.IRONS_SPELLBOOKS)) event.enqueueWork(() -> SpellCompat.init()); // 用 lambda，沒裝時不會載入類別
     }
 }

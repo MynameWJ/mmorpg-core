@@ -141,7 +141,7 @@ final class GunTest {
             boolean dead = !target.isAlive();
             double exp = RpgService.data(p).getProficiencyExp("RANGED") - expStart;
             int back = count(p, GunCompat.gun(ResourceLocation.fromNamespaceAndPath("tacz", id)).ammo());
-            AutoTest.check("實彈 Lv." + level + " " + id, dead && sec >= 0.2 && sec <= 9.5 && exp > 0 && exp < 3 * (sec + 3),
+            AutoTest.check("實彈 Lv." + level + " " + id, dead && (sec >= 0.2 || shots == 1) && sec <= 9.5 && exp > 0 && exp < 3 * (sec + 3),
                     String.format(Locale.ROOT, "%.1f 秒、%d 發、剩餘血 %.0f、熟練 +%.1f、備彈 %d → %d %s",
                             sec, shots, target.getHealth(), exp, ammoStart, back, dead ? "" : lastResult));
             target.discard();

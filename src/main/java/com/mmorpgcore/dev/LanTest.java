@@ -112,6 +112,96 @@ final class LanTest {
     }
 
     // ------------------------------------------------------------------ 主機
+    /** 打一隻怪：主機打 mine、客人打 theirs，最後由主機補刀。回傳 {主機經驗, 客人經驗} 除以單刷經驗。 */
+    private static double[] kill(ServerPlayer h, ServerPlayer g, EntityType<? extends Mob> type, float mine, float theirs) {
+        for (ServerPlayer p : List.of(h, g)) RpgService.data(p).setXp(0);
+        Mob z = AutoTest.spawn(h, type, 5);
+        z.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).removeModifiers();
+        double max = z.getMaxHealth();
+        double base = z.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        z.setHealth((float) max);
+        // 直接用紀錄與結算的入口，避開武器與護甲的變數；真的打怪的部分由客人用劍擊殺那項涵蓋
+        com.mmorpgcore.logic.CombatXp.record(z, h, max * mine);
+        com.mmorpgcore.logic.CombatXp.record(z, g, max * theirs);
+        com.mmorpgcore.logic.CombatXp.distribute(z, h);
+        z.discard();
+        double[] out = new double[2];
+        int i = 0;
+        for (ServerPlayer p : List.of(h, g)) {
+            PlayerRpgData d = RpgService.data(p);
+            double solo = RpgSetting.get().combatXp(base, 5, d.getLevel()) * ConfigManager.mob().tierDef(type).xp()
+                    * RpgSetting.get().classMultiplier(d.getPlayerClass(), com.mmorpgcore.util.RpgRules.XpSource.COMBAT);
+            out[i++] = d.getXp() / solo;
+        }
+        return out;
+    }
+
+    private static void share(String name, double[] got, double h, double g) {
+        // 種族加成會讓兩個人各自多一點，所以比的是比例，不是絕對值
+        ok(name, Math.abs(got[0] - h) < 0.12 && Math.abs(got[1] - g) < 0.12, String.format(Locale.ROOT, "主機 %.0f%%、客人 %.0f%%", got[0] * 100, got[1] * 100));
+    }
+
+    private static boolean hits(ServerPlayer from, ServerPlayer to) {
+        to.setInvulnerable(false);
+        to.invulnerableTime = 0;
+        to.setHealth(to.getMaxHealth());
+        to.hurt(to.damageSources().playerAttack(from), 4F);
+        boolean out = to.getHealth() < to.getMaxHealth();
+        to.setHealth(to.getMaxHealth());
+        to.invulnerableTime = 0;
+        return out;
+    }
+
+    private static void partyTest(ServerPlayer h, ServerPlayer g) {
+        for (ServerPlayer p : List.of(h, g)) RpgService.data(p).setLevel(30); // 等級高，一隻怪不會升級
+        h.server.setPvpAllowed(true);
+        share("沒組隊：依傷害 6:4 分", kill(h, g, EntityType.ZOMBIE, 0.6F, 0.4F), 0.6, 0.4);
+        share("沒組隊：只摸 3% 的人分不到", kill(h, g, EntityType.ZOMBIE, 0.97F, 0.03F), 1.0, 0.0);
+        ok("沒組隊時打得到對方", hits(h, g), "");
+        AutoTest.cmd(h, "rpg party invite Guest");
+        ok("邀請與接受組隊", com.mmorpgcore.logic.PartyService.accept(g)
+                && com.mmorpgcore.logic.PartyService.members(h.server, h.getUUID()).size() == 2, "");
+        share("組隊 6:4：一半平分、一半依傷害、總共 +20%", kill(h, g, EntityType.ZOMBIE, 0.6F, 0.4F), 0.66, 0.54);
+        share("組隊：沒打到的隊友也有份", kill(h, g, EntityType.ZOMBIE, 1F, 0F), 0.9, 0.3);
+        ok("組隊後打不到隊友", !hits(h, g) && !hits(g, h), "");
+        com.mmorpgcore.logic.PartyService.friendlyFire(h, true);
+        ok("隊長開友傷後打得到", hits(h, g) && !com.mmorpgcore.logic.PartyService.friendlyFire(g, false), "");
+        com.mmorpgcore.logic.PartyService.friendlyFire(h, false);
+        Vec3 near = g.position();
+        g.connection.teleport(near.x + 100, near.y, near.z, 0, 0);
+        share("隊友在 100 格外：分不到也沒有加成", kill(h, g, EntityType.ZOMBIE, 1F, 0F), 1.0, 0.0);
+        share("隊友打過之後跑到 100 格外：照樣有份", kill(h, g, EntityType.ZOMBIE, 0.6F, 0.4F), 0.66, 0.54);
+        share("隊友只摸 2% 就跑掉：分不到", kill(h, g, EntityType.ZOMBIE, 0.98F, 0.02F), 1.0, 0.0);
+        g.setHealth(0F);
+        share("隊友打過之後死掉：照樣有份", kill(h, g, EntityType.ZOMBIE, 0.6F, 0.4F), 0.66, 0.54);
+        g.setHealth(g.getMaxHealth());
+        g.connection.teleport(near.x, near.y, near.z, 0, 20);
+        share("Boss 傷害表", kill(h, g, EntityType.WARDEN, 0.7F, 0.3F), 0.72, 0.48);
+        com.mmorpgcore.logic.PartyService.sync(h);
+        for (ServerPlayer p : List.of(h, g)) p.setInvulnerable(true);
+    }
+
+    private static com.mmorpgcore.network.PartyPayload partyNow() { return com.mmorpgcore.network.PartyPayload.current; }
+
+    /** 客戶端收到的隊伍資料與三個分頁的截圖。 */
+    static void partyScreens(String who) {
+        AutoTest.step(5, () -> {
+            var p = partyNow();
+            var boss = p.boss();
+            ok("畫面收到隊伍、加成與 Boss 傷害", p.members().size() == 2 && Math.abs(p.bonus() - 0.2F) < 0.001 && !p.friendlyFire() && boss.hits().size() == 2
+                            && Math.abs(boss.hits().get(0).damage() / boss.hits().get(1).damage() - 0.7 / 0.3) < 0.05,
+                    p.members().size() + " 人、+" + p.bonus() + "、" + boss.name() + " " + boss.hits());
+            AutoTest.mc().setScreen(new RpgStatusScreen());
+        });
+        AutoTest.step(5, () -> status("tab_PARTY"));
+        for (int i = 0; i < 3; i++) {
+            int n = i;
+            AutoTest.step(3, () -> status("party_view_" + n));
+            AutoTest.step(5, () -> AutoTest.shot("lan_" + who + "_party" + n));
+        }
+        AutoTest.step(3, () -> AutoTest.mc().setScreen(null));
+    }
+
     static void host() {
         AutoTest.step(5, () -> AutoTest.srv(p -> {
             AutoTest.flatten(p);
@@ -150,6 +240,7 @@ final class LanTest {
             ok("客人用劍擊殺，經驗只給客人", !a.isAlive() && RpgService.data(g).getXp() > xpGuest && RpgService.data(h).getXp() == xpHost,
                     String.format(Locale.ROOT, "客人 +%.1f、主機 +%.1f、怪物%s、死因 %s", RpgService.data(g).getXp() - xpGuest, RpgService.data(h).getXp() - xpHost,
                             a.isAlive() ? "還活著" : "已死", a.getLastDamageSource() == null ? "無" : a.getLastDamageSource().getMsgId()));
+            partyTest(h, g);
             // 同一隻怪、同樣能力，只有等級較低的客人被壓制
             GunTest.gunner(h, 15);
             GunTest.gunner(g, 5);
@@ -159,17 +250,24 @@ final class LanTest {
                 p.setInvulnerable(false);
             }
             Mob z = AutoTest.spawn(h, EntityType.ZOMBIE, 15);
+            for (String c : List.of("min_hits 0", "standard_health 1000", "relief_per_level 0", "crowd_relief 0")) AutoTest.cmd(h, "rpg admin set mob difficulty " + c); // 單獨量壓制
             double rh = taken(h, z), rg = taken(g, z);
+            for (String c : List.of("min_hits", "standard_health", "relief_per_level", "crowd_relief")) AutoTest.cmd(h, "rpg admin default mob difficulty " + c);
             ok("等級壓制依個別玩家計算", Math.abs(rg / rh - 1.15) < 0.01, String.format(Locale.ROOT, "主機 15 級承受 %.2f、客人 5 級承受 %.2f (x%.3f)", rh, rg, rg / rh));
             z.discard();
             arm(h, 40, h.position());
             arm(g, 5, g.position());
+            for (ServerPlayer p : List.of(h, g)) { // 沒種族會被帶去選種族頁，拍不到隊伍頁
+                RpgService.data(p).setRace("HUMAN");
+                com.mmorpgcore.util.RpgSync.sync(p);
+            }
             a = AutoTest.spawn(h, EntityType.ZOMBIE, 40);
             b = AutoTest.spawn(h, EntityType.ZOMBIE, 5);
             b.moveTo(g.getX(), g.getY(), g.getZ() + 6);
             a.moveTo(h.getX(), h.getY(), h.getZ() + 6);
             t0a = t0b = t1a = t1b = -1;
         }));
+        partyScreens("host");
         AutoTest.step(50, () -> sig("shoot", b.getId())); // 等拔槍
         AutoTest.await(() -> {
             shootAt(a.getId());
@@ -356,6 +454,8 @@ final class LanTest {
             AutoTest.mc().gameMode.attack(AutoTest.mc().player, e);
         });
         AutoTest.step(10, () -> sig("meleed", ""));
+        AutoTest.await(() -> partyNow().members().size() == 2 && partyNow().boss().hits().size() == 2, 900, () -> { });
+        partyScreens("guest");
         on("shoot", () -> { });
         AutoTest.await(() -> shootAt(Integer.parseInt(val("shoot"))), 600, () -> AutoTest.shot("lan_guest_gun"));
         on("shot", () -> {

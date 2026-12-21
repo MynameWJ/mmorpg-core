@@ -27,6 +27,11 @@ public final class ModAttachments {
                     .serialize(MaidRpgData.CODEC)
                     .build());
 
+    /** 區塊裡被放置過的礦石，再挖不給經驗。 */
+    public static final Supplier<AttachmentType<PlacedOres>> PLACED_ORES = ATTACHMENTS.register(
+            "placed_ores",
+            () -> AttachmentType.builder(() -> new PlacedOres()).serialize(PlacedOres.CODEC).build());
+
     /** 怪物等級資料：只需持久化，不需死亡複製。 */
     public static final Supplier<AttachmentType<MobLevelData>> MOB_DATA = ATTACHMENTS.register(
             "mob_level_data",

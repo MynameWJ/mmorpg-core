@@ -8,6 +8,7 @@ import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.event.RpgEventHandlers;
 import com.mmorpgcore.item.TicketSources;
 import com.mmorpgcore.logic.MaidService;
+import com.mmorpgcore.logic.PartyService;
 import com.mmorpgcore.logic.RpgService;
 import com.mmorpgcore.network.AdminConfigPayload;
 import com.mmorpgcore.network.AdminEditPayload;
@@ -22,6 +23,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import java.io.IOException;
@@ -126,8 +128,35 @@ public final class ModCommands {
                     return 1;
                 })
                 .then(admin)
+                .then(Commands.literal("party")
+                        .then(Commands.literal("invite").then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> done(PartyService.invite(ctx.getSource().getPlayerOrException(), EntityArgument.getPlayer(ctx, "player"))))))
+                        .then(party("accept", PartyService::accept))
+                        .then(party("decline", PartyService::decline))
+                        .then(party("leave", PartyService::leave))
+                        .then(party("disband", PartyService::disband))
+                        .then(party("reset", PartyService::resetDamage))
+                        .then(Commands.literal("share")
+                                .then(party("mixed", p -> PartyService.shareMode(p, null)))
+                                .then(party("even", p -> PartyService.shareMode(p, 1.0D)))
+                                .then(party("damage", p -> PartyService.shareMode(p, 0.0D))))
+                        .then(Commands.literal("leader").then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((ctx, sb) -> SharedSuggestionProvider.suggest(ctx.getSource().getOnlinePlayerNames(), sb))
+                                .executes(ctx -> done(PartyService.giveLeader(ctx.getSource().getPlayerOrException(), str(ctx, "name"))))))
+                        .then(Commands.literal("friendlyfire")
+                                .then(party("on", p -> PartyService.friendlyFire(p, true)))
+                                .then(party("off", p -> PartyService.friendlyFire(p, false))))
+                        .then(Commands.literal("kick").then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((ctx, sb) -> SharedSuggestionProvider.suggest(ctx.getSource().getOnlinePlayerNames(), sb))
+                                .executes(ctx -> done(PartyService.kick(ctx.getSource().getPlayerOrException(), str(ctx, "name")))))))
                 .then(Commands.literal("reload").requires(src -> src.hasPermission(2))
                         .executes(ctx -> reload(ctx.getSource()))));
+    }
+
+    private static int done(boolean ok) { return ok ? 1 : 0; }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> party(String name, Predicate<ServerPlayer> action) {
+        return Commands.literal(name).executes(ctx -> done(action.test(ctx.getSource().getPlayerOrException())));
     }
 
     private static int maids(CommandContext<CommandSourceStack> ctx, String done, Consumer<Mob> action) throws CommandSyntaxException {

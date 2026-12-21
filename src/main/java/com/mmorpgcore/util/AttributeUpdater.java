@@ -46,6 +46,12 @@ public final class AttributeUpdater {
             apply(player, classEffects.get(i), 1.0, "class/" + i);
         }
 
+        // 等級：每升一級自動獲得
+        List<Effect> levelEffects = setting.levelEffects();
+        for (int i = 0; i < levelEffects.size(); i++) {
+            apply(player, levelEffects.get(i), Math.max(0, data.getLevel() - 1), "stat/_level/" + i);
+        }
+
         // 屬性點：效果數值 x 投入的點數
         for (RpgSetting.StatDef stat : setting.stats()) {
             int points = data.getStat(stat.id());

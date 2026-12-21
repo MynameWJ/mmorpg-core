@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "com.mmorpgcore.mixin.compat",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["MagicProjectileMixin", "SpellMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

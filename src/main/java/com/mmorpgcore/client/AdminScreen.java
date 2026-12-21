@@ -2,10 +2,12 @@ package com.mmorpgcore.client;
 
 import com.mmorpgcore.config.ConfigFile;
 import com.mmorpgcore.config.ConfigManager;
+import com.mmorpgcore.config.Effect;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.network.AdminConfigPayload;
 import com.mmorpgcore.network.AdminEditPayload;
 import com.mmorpgcore.util.ModCompat;
+import com.mmorpgcore.util.RpgRules;
 import com.mmorpgcore.util.RpgTags;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,8 +40,8 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class AdminScreen extends PanelScreen {
     private enum Page {
-        DIFFICULTY("難度"), SPAWN("怪物等級"), TIERS("怪物分級"), LEVELING("玩家全局設置"),
-        GEAR("裝備打折"), ITEMS("道具"), GUN_MAID("槍械與女僕"), PLAYERS("玩家管理"), ALL("全部設定");
+        DIFFICULTY("難度"), BATTLE("戰鬥平衡"), GROWTH("怪物成長"), SPAWN("怪物等級"), TIERS("怪物分級"), LEVELING("玩家全局設置"),
+        STATS("能力數值"), PROGRESS("熟練與經驗"), PARTY("組隊"), GEAR("裝備打折"), ITEMS("道具"), GUN_MAID("槍械與女僕"), PLAYERS("玩家管理"), ALL("全部設定");
 
         final String title;
 
@@ -70,6 +72,8 @@ public final class AdminScreen extends PanelScreen {
     private String target = "";
     private String amount = "10";
     private boolean confirmReset;
+    private String statGroup = "stat";
+    private String statId = "";
 
     // 道具頁
     private String ticket = RpgSetting.TICKETS.get(0);
@@ -188,14 +192,16 @@ public final class AdminScreen extends PanelScreen {
         List<Page> pages = new ArrayList<>(List.of(Page.values()));
         if (!gun() && !maid()) pages.remove(Page.GUN_MAID); // 沒裝對應模組就不顯示
         if (!pages.contains(page)) page = Page.DIFFICULTY;
+        int gap = Math.min(21, (h - PAD - 22) / pages.size()); // 分類多，視窗矮時排密一點
+        int bh = Math.min(18, gap - 1);
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
-            int y = 22 + i * 21;
+            int y = 22 + i * gap;
             boolean on = p == page;
-            Theme.panel(g, PAD, y, sw, 18, on || over(PAD, y, sw, 18) ? Theme.PANEL_HI : Theme.PANEL, on ? Theme.GOLD : Theme.BORDER);
+            Theme.panel(g, PAD, y, sw, bh, on || over(PAD, y, sw, bh) ? Theme.PANEL_HI : Theme.PANEL, on ? Theme.GOLD : Theme.BORDER);
             String title = p != Page.GUN_MAID ? p.title : !maid() ? "槍械" : !gun() ? "女僕" : p.title;
-            Theme.text(g, title, PAD + 7, y + 5, on ? Theme.GOLD : Theme.TEXT);
-            hits.add(new Hit("page_" + p.name(), PAD, y, sw, 18, () -> open(p)));
+            Theme.text(g, title, PAD + 7, y + (bh - 8) / 2, on ? Theme.GOLD : Theme.TEXT);
+            hits.add(new Hit("page_" + p.name(), PAD, y, sw, bh, () -> open(p)));
         }
 
         int x = PAD + sw + PAD;
@@ -208,9 +214,14 @@ public final class AdminScreen extends PanelScreen {
         int ch = footer - 4 - top - 5;
         switch (page) {
             case DIFFICULTY -> rows(g, difficultyRows(), cx, intro(g, "1.0 = 原版手感；實際倍率 = 怪物 ÷ 玩家", cx, top), cw, top + ch);
+            case BATTLE -> rows(g, battleRows(), cx, intro(g, "被打多痛、裝備多有用、等級差的影響", cx, top), cw, top + ch);
+            case GROWTH -> rows(g, growthRows(), cx, intro(g, "怪物升級後變多強；超過標準的強怪會加得比較少", cx, top), cw, top + ch);
+            case PROGRESS -> rows(g, progressRows(), cx, intro(g, "熟練度加成與各種經驗來源", cx, top), cw, top + ch);
             case SPAWN -> drawSpawn(g, cx, top, cw, ch);
             case TIERS -> drawTiers(g, cx, top, cw, ch);
             case LEVELING -> rows(g, levelingRows(), cx, intro(g, "所有玩家共用，女僕的等級上限也相同", cx, top), cw, top + ch);
+            case STATS -> drawStats(g, cx, top, cw, ch);
+            case PARTY -> rows(g, partyRows(), cx, intro(g, "多人打怪依傷害分經驗，隊友另有平分與加成", cx, top), cw, top + ch);
             case GEAR -> rows(g, gearRows(), cx, intro(g, "上限內完整發揮，超過的部分打折", cx, top), cw, top + ch);
             case GUN_MAID -> rows(g, gunMaidRows(), cx, intro(g, "槍械與女僕的能力隨等級成長", cx, top), cw, top + ch);
             case ITEMS -> drawItems(g, cx, top, cw, ch);
@@ -267,11 +278,66 @@ public final class AdminScreen extends PanelScreen {
 
     private static List<Row> difficultyRows() {
         return List.of(num(true, "difficulty", "player", "玩家強度", "0.05"), num(true, "difficulty", "normal", "一般怪", "0.05"),
-                num(true, "difficulty", "elite", "菁英怪", "0.05"), num(true, "difficulty", "boss", "Boss", "0.05"),
-                pct(true, "difficulty", "suppression_per_level", "等級壓制 (每級)", "0.005"),
+                num(true, "difficulty", "elite", "菁英怪", "0.05"), num(true, "difficulty", "boss", "Boss", "0.05"));
+    }
+
+    /** 戰鬥平衡：等級差、裝備減傷、單下上限。 */
+    private static List<Row> battleRows() {
+        return List.of(num(true, "difficulty", "min_hits", "一般怪至少打幾下", "1"),
+                pct(true, "difficulty", "suppression_per_level", "低等被壓制 (每級)", "0.005"),
+                pct(true, "difficulty", "crowd_relief", "被圍毆減傷 (每多一隻)", "0.01"),
+                pct(true, "difficulty", "crowd_relief_max", "被圍毆減傷上限", "0.05"),
+                num(true, "difficulty", "standard_health", "標準玩家血量 (1 級)", "1"),
+                num(true, "difficulty", "standard_health_per_level", "標準血量每級增加", "0.025"),
+                pct(true, "tier.NORMAL", "max_hit", "爆炸單下最多扣血", "0.05"),
+                pct(true, "tier.ELITE", "max_hit", "菁英單下最多扣血", "0.05"),
+                pct(true, "tier.BOSS", "max_hit", "Boss 單下最多扣血", "0.05"),
+                pct(true, "difficulty", "player_gear_soft", "玩家裝備完整擋傷", "0.05"),
+                pct(true, "difficulty", "player_gear_rate", "玩家裝備超過算幾成", "0.05"),
+                pct(true, "difficulty", "mob_gear_soft", "怪物裝備完整擋傷", "0.05"),
+                pct(true, "difficulty", "mob_gear_rate", "怪物裝備超過算幾成", "0.05"),
                 pct(true, "difficulty", "suppression_max_reduction", "壓制最多減少傷害", "0.05"),
-                pct(true, "difficulty", "body_variance", "一般怪體質差異", "0.01"),
-                num(true, "difficulty", "min_hits", "一般怪至少打幾下", "1"));
+                pct(true, "difficulty", "relief_per_level", "高等減傷 (每級)", "0.005"),
+                pct(true, "difficulty", "relief_max", "高等減傷上限", "0.05"));
+    }
+
+    /** 怪物成長：血量與傷害隨等級增加多少。 */
+    private static List<Row> growthRows() {
+        boolean apothic = ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES); // 兩種護甲公式各有一組傷害成長
+        List<Row> out = new ArrayList<>(List.of(num(true, "mob_stats", "points_per_level", "怪物每級成長點數", "0.5"),
+                pct(true, "difficulty", "excess_growth", "強怪超標吃幾成等級", "0.05"),
+                pct(true, "difficulty", "weak_boost", "菁英低傷招式補強", "0.05"),
+                pct(true, "difficulty", "body_variance", "一般怪體質差異", "0.01")));
+        String[][] tiers = {{"NORMAL", "一般怪"}, {"ELITE", "菁英"}, {"BOSS", "Boss"}};
+        for (String[] t : tiers) {
+            String sec = "tier." + t[0];
+            out.add(num(true, sec, apothic ? "damage_growth" : "vanilla_damage_growth", t[1] + "傷害成長", t[0].equals("NORMAL") ? "0.05" : "0.01"));
+            if (!apothic) out.add(num(true, sec, "vanilla_damage_curve", t[1] + "傷害成長曲線", "0.05"));
+            out.add(num(true, sec, "health_growth", t[1] + "血量成長", "0.05"));
+            out.add(num(true, sec, "damage_reference", t[1] + "標準傷害", "1"));
+            out.add(num(true, sec, "health_reference", t[1] + "標準血量", t[0].equals("BOSS") ? "50" : "1"));
+            out.add(num(true, sec, "xp", t[1] + "經驗倍率", "0.1"));
+        }
+        return out;
+    }
+
+    /** 熟練度與經驗來源。 */
+    private static List<Row> progressRows() {
+        List<Row> out = new ArrayList<>();
+        out.add(num(false, "proficiency", "max_level", "熟練度等級上限", "1"));
+        out.add(of(false, "proficiency", "cost_formula", "熟練度升級公式", Type.TEXT));
+        String[][] kinds = {{"melee", "近戰"}, {"ranged", "遠程"}, {"magic", "魔法"}, {"craft_life", "生活"}};
+        for (String[] k : kinds) {
+            if (k[0].equals("magic") && !RpgSetting.get().magicMode()) continue;
+            out.add(pct(false, "proficiency", "bonus_per_level_" + k[0], k[1] + "每級加成", "0.0025"));
+            out.add(num(false, "proficiency", "exp_" + k[0], k[1] + "每次經驗", "0.5"));
+        }
+        out.addAll(List.of(of(false, "xp_sources", "combat_formula", "擊殺經驗公式", Type.TEXT),
+                of(false, "xp_sources", "food_formula", "料理經驗公式", Type.TEXT),
+                num(false, "xp_sources", "mining_xp", "挖礦經驗", "1"), num(false, "xp_sources", "mining_rich_xp", "稀有礦經驗", "1"),
+                num(false, "xp_sources", "farming_xp", "收成經驗", "1"), num(false, "xp_sources", "breeding_xp", "繁殖經驗", "1"),
+                pct(false, "xp_sources", "life_xp_per_level", "生活經驗每級增加", "0.01")));
+        return out;
     }
 
     private static List<Row> levelingRows() {
@@ -281,6 +347,17 @@ public final class AdminScreen extends PanelScreen {
                 of(false, "leveling", "xp_formula", "升級經驗公式", Type.TEXT),
                 of(false, "stat_points", "points_per_level", "每級屬性點", Type.TEXT),
                 of(false, "general", "class_mode", "職業模式", Type.MODE));
+    }
+
+    private static List<Row> partyRows() {
+        return List.of(of(false, "party", "enabled", "啟用組隊", Type.BOOL),
+                num(false, "party", "max_size", "一隊最多幾人", "1"),
+                pct(false, "party", "bonus_per_member", "每多一人總經驗增加", "0.05"),
+                num(false, "party", "range", "沒動手的隊友距離 (格)", "8"),
+                pct(false, "party", "equal_share", "平均分的比例", "0.05"),
+                pct(false, "party", "heal_weight", "補滿隊友等於打掉怪物", "0.05"),
+                pct(false, "party", "min_share", "最低傷害門檻", "0.01"),
+                of(false, "party", "friendly_fire", "預設友傷 (隊長可改)", Type.BOOL));
     }
 
     private static List<Row> gearRows() {
@@ -456,6 +533,193 @@ public final class AdminScreen extends PanelScreen {
             scroll = 0;
             put(true, "spawn", "level_mode", value);
         }));
+    }
+
+    // ---------------- 能力數值 ----------------
+    private List<String> effectList(String section) {
+        ConfigFile f = new ConfigFile();
+        f.put("a", "b", raw(false, section, "effects"));
+        return new ArrayList<>(f.getStringList("a", "b", List.of()));
+    }
+
+    private void setEffects(String section, List<String> list) {
+        String value = list.isEmpty() ? "[]" : "[ \"" + String.join("\", \"", list) + "\" ]";
+        // 設定檔是多行寫法，內容相同就視為沒有修改
+        ConfigFile f = new ConfigFile();
+        f.put("a", "b", current[0].getRaw(section, "effects"));
+        if (f.getStringList("a", "b", List.of()).equals(list)) value = flat(current[0].getRaw(section, "effects"));
+        put(false, section, "effects", value);
+    }
+
+    private static String write(Effect e, double amount, double max) {
+        return e.attributeId() + ", " + plain(round(amount)) + ", " + e.op().name() + (Double.isNaN(max) ? "" : ", " + plain(round(max)));
+    }
+
+    private static BigDecimal round(double v) { return BigDecimal.valueOf(v).setScale(7, RoundingMode.HALF_UP); }
+
+    /** amount / max 傳 null 代表不變。一定要讀最新內容，連續改兩格才不會互相蓋掉。 */
+    private void setEffect(String section, int index, Double amount, Double max) {
+        List<String> list = effectList(section);
+        if (index >= list.size()) return;
+        Effect e = Effect.parse(list.get(index));
+        list.set(index, write(e, amount == null ? e.amount() : amount, max == null ? e.max() : max));
+        setEffects(section, list);
+    }
+
+    private void drawStats(GuiGraphics g, int x, int y, int rw, int ch) {
+        RpgSetting s = RpgSetting.get();
+        List<String> groups = List.of("level_bonus", "stat", "race", "class");
+        String[] names = {"每級自動", "屬性點", "種族", "職業"};
+        int gw = (rw - 9) / 4;
+        for (int i = 0; i < 4; i++) {
+            String id = groups.get(i);
+            button(g, "stats_" + id, names[i], x + i * (gw + 3), y, gw, 16, true, id.equals(statGroup) ? Theme.GOLD : Theme.PANEL_HI, () -> {
+                stopEdit(true);
+                statGroup = id;
+                statId = "";
+                scroll = 0;
+            });
+        }
+        List<String> ids = switch (statGroup) {
+            case "stat" -> s.stats().stream().map(RpgSetting.StatDef::id).toList();
+            case "race" -> RpgRules.RACES;
+            case "class" -> RpgRules.CLASSES.stream().filter(s::isActiveClass).toList();
+            default -> List.of();
+        };
+        int top = y + 20;
+        if (!ids.isEmpty()) {
+            if (!ids.contains(statId)) statId = ids.get(0);
+            int cw = Math.min(58, (rw - 3 * (ids.size() - 1)) / ids.size());
+            for (int i = 0; i < ids.size(); i++) {
+                String id = ids.get(i);
+                String name = unquote(raw(false, statGroup + "." + id, "display_name"));
+                button(g, "stats_" + statGroup + "_" + id, Theme.fit(name, cw - 4), x + i * (cw + 3), top, cw, 16, true,
+                        id.equals(statId) ? Theme.GOLD : Theme.PANEL_HI, () -> {
+                            stopEdit(true);
+                            statId = id;
+                            scroll = 0;
+                        });
+            }
+            top += 20;
+        }
+        String section = ids.isEmpty() ? statGroup : statGroup + "." + statId;
+        String unit = statGroup.equals("stat") ? "每 1 點" : statGroup.equals("level_bonus") ? "每 1 級" : "固定";
+        int right = x + rw - 6;
+        int capX = right - 16 - 58;
+        int valX = capX - 6 - 96;
+        Theme.text(g, "能力 (沒裝的模組不顯示)", x, top + 2, Theme.SUB);
+        Theme.text(g, unit, valX + 18, top + 2, Theme.SUB);
+        Theme.text(g, "總量上限", capX, top + 2, Theme.SUB);
+        top += 13;
+
+        List<String> list = effectList(section);
+        ConfigFile d = new ConfigFile();
+        String defRaw = defaults[0].getRaw(section, "effects");
+        d.put("a", "b", defRaw == null ? "[]" : defRaw);
+        List<String> def = d.getStringList("a", "b", List.of());
+        List<Integer> show = new ArrayList<>();
+        List<Effect> parsed = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            try {
+                Effect e = Effect.parse(list.get(i));
+                parsed.add(e);
+                if (EffectText.name(e) != null) show.add(i);
+            } catch (RuntimeException e) {
+                parsed.add(null);
+            }
+        }
+        int vh = y + ch - top;
+        scrollArea(g, x, top, rw, vh, (show.size() + 1) * ROW_H);
+        clip(g, x, top, rw, vh);
+        for (int k = 0; k <= show.size(); k++) {
+            int ry = top + k * ROW_H - scroll;
+            if (ry + ROW_H <= top || ry >= top + vh) continue;
+            boolean visible = ry >= top - 2 && ry + ROW_H <= top + vh + 4;
+            if (k == show.size()) { // 最後一列：自己加新的能力
+                Theme.text(g, "新增能力", x, ry + 5, Theme.SUB);
+                field(g, "stats_add", "", x + 48, ry + 1, right - x - 64, 16, visible, t -> addEffect(section, t), null);
+                if (visible && over(x, ry, rw, ROW_H)) {
+                    tooltip = List.of(Component.literal("格式：屬性ID, 數值"), Component.literal("§7例：minecraft:generic.luck, 0.1"));
+                }
+                continue;
+            }
+            int index = show.get(k);
+            Effect e = parsed.get(index);
+            double scale = EffectText.percentScale(e);
+            double unitScale = scale > 0.0 ? scale : 1.0;
+            String end = scale > 0.0 ? "%" : "";
+            boolean changed = index >= def.size() || !sameEffect(def.get(index), e);
+            Theme.text(g, Theme.fit(EffectText.name(e), valX - x - 4), x, ry + 5, changed ? Theme.GOLD : Theme.TEXT);
+            if (visible && over(x, ry, valX - x, ROW_H)) tooltip = List.of(Component.literal(EffectText.name(e)), Component.literal("§8" + e.attributeId()));
+            String key = "eff|" + section + "|" + index;
+            double step = Math.pow(10, Math.floor(Math.log10(Math.max(1.0E-6, Math.abs(e.amount()) * 1.0001)) - 0.3)) / 2; // 約 1/10
+            button(g, key + "-", "-", valX, ry + 1, 16, 16, visible, Theme.BORDER, () -> {
+                stopEdit(true);
+                bump(section, index, -step);
+            });
+            field(g, key, exact(e.amount() * unitScale) + end, valX + 18, ry + 1, 60, 16, visible, t -> {
+                Double v = parse(t);
+                if (v != null) setEffect(section, index, v / unitScale, null);
+            }, null);
+            button(g, key + "+", "+", valX + 80, ry + 1, 16, 16, visible, Theme.BORDER, () -> {
+                stopEdit(true);
+                bump(section, index, step);
+            });
+            field(g, key + "|max", Double.isNaN(e.max()) ? "無" : exact(e.max() * unitScale) + end, capX, ry + 1, 58, 16, visible, t -> {
+                if (t.isBlank() || t.trim().equals("無")) setEffect(section, index, null, Double.NaN);
+                else {
+                    Double v = parse(t);
+                    if (v != null) setEffect(section, index, null, v <= 0 ? Double.valueOf(Double.NaN) : Double.valueOf(v / unitScale));
+                }
+            }, null);
+            if (visible && over(capX, ry + 1, 58, 16)) tooltip = List.of(Component.literal("點再多也不會超過這個值"), Component.literal("§7填 0 或「無」= 不限制"));
+            if (!changed || index >= def.size()) continue;
+            button(g, key + "~", "↺", right - 14, ry + 1, 14, 16, visible, Theme.BORDER, () -> {
+                stopEdit(false);
+                List<String> next = effectList(section);
+                next.set(index, def.get(index));
+                setEffects(section, next);
+            });
+            if (visible && over(right - 14, ry + 1, 14, 16)) tooltip = List.of(Component.literal("還原預設值"));
+        }
+        g.disableScissor();
+    }
+
+    private void bump(String section, int index, double step) {
+        Effect now = Effect.parse(effectList(section).get(index));
+        setEffect(section, index, now.amount() + (hasShiftDown() ? step * 10 : step), null);
+    }
+
+    private static String exact(double v) {
+        return plain(BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP));
+    }
+
+    private static boolean sameEffect(String text, Effect e) {
+        Effect d = Effect.parse(text);
+        return d.attributeId().equals(e.attributeId()) && d.op() == e.op() && Math.abs(d.amount() - e.amount()) < 1.0E-7
+                && (Double.isNaN(d.max()) ? Double.isNaN(e.max()) : Math.abs(d.max() - e.max()) < 1.0E-7);
+    }
+
+    private Double parse(String text) {
+        try {
+            return new BigDecimal(text.replace("%", "").trim()).doubleValue();
+        } catch (NumberFormatException ex) {
+            status = "§c請輸入有效的數字";
+            return null;
+        }
+    }
+
+    private void addEffect(String section, String text) {
+        if (text.isBlank()) return;
+        try {
+            Effect e = Effect.parse(text);
+            if (EffectText.name(e) == null) throw new IllegalArgumentException();
+            List<String> list = effectList(section);
+            list.add(write(e, e.amount(), e.max()));
+            setEffects(section, list);
+        } catch (RuntimeException ex) {
+            status = "§c找不到這個能力，格式：屬性ID, 數值";
+        }
     }
 
     // ---------------- 怪物分級 ----------------

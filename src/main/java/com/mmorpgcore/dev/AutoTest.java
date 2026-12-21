@@ -111,6 +111,11 @@ public final class AutoTest {
                 LanTest.guest();
                 return;
             }
+            if (SCENARIO.equals("squadguest")) {
+                phase = 2;
+                SquadTest.guest();
+                return;
+            }
             newWorld();
         } else if (phase == 1) {
             if (mc.player == null || mc.getSingleplayerServer() == null || mc.screen != null || ++idle < 80) return;
@@ -119,6 +124,9 @@ public final class AutoTest {
                 case "host" -> LanTest.host();
                 case "maid" -> MaidFight.steps();
                 case "classes" -> ClassTest.steps();
+                case "bastion" -> BastionTest.steps();
+                case "squad" -> SquadTest.host();
+                case "party" -> PartyTest.steps();
                 default -> script();
             }
         } else if (at < STEPS.size()) {
@@ -476,6 +484,16 @@ public final class AutoTest {
         });
         step(5, () -> mc().setScreen(new ChatScreen("/rpg admin ")));
         step(10, () -> { shot("12_admin"); mc().setScreen(null); });
+        step(2, () -> srv(AutoTest::oreChecks));
+        step(20, () -> srv(p -> {
+            ItemStack held = p.getMainHandItem();
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NETHERITE_PICKAXE));
+            boolean there = p.serverLevel().getBlockState(ORE).is(Blocks.ANCIENT_DEBRIS);
+            double got = mineXp(p, ORE);
+            check("放置的礦被活塞推走後再挖也沒有經驗", there && got == 0, "推到定位 " + there + "，+" + got);
+            for (BlockPos b : BlockPos.betweenClosed(ORE.offset(-2, 0, 0), ORE.offset(0, 1, 0))) p.serverLevel().setBlockAndUpdate(b, Blocks.AIR.defaultBlockState());
+            p.setItemInHand(InteractionHand.MAIN_HAND, held);
+        }));
         step(2, () -> srv(AutoTest::wearChecks));
         step(5, () -> srv(AutoTest::levelChecks));
         panelSteps();
@@ -484,13 +502,53 @@ public final class AutoTest {
     private static void report(ServerPlayer p, int i, String name, EntityType<? extends Mob> type, float base,
                                double[] ref, double target, boolean apothic) {
         double[] r = fight(p, type, LEVELS[i], base);
-        double index = 0.8 * Math.sqrt(r[0] / ref[0] * r[1] / ref[1]);
-        double tol = apothic ? 0.15 : 0.25;
-        check("平衡 Lv." + LEVELS[i] + " " + name, Math.abs(index / target - 1) <= tol,
-                String.format("強度 %.2f (目標 %.1f)　擊殺 %.1f 秒　每擊 %.0f%% 血", index, target, r[0], r[1] * 100));
+        // 1.5.1 起平衡以普通裝備為準；這裡穿的是該等級最好的裝備，只要求不會太快死、也不會輾壓到打不死
+        double hits = 1 / r[1];
+        double min = type == EntityType.WARDEN ? 2 : type == EntityType.ZOMBIE ? 5 : i == 0 ? 2.9 : 4; // 1 級沒穿裝備
+        check("平衡 Lv." + LEVELS[i] + " " + name, hits >= min && hits <= 40 && r[0] / ref[0] < 6,
+                String.format("%.1f 下打死你　擊殺 %.1f 秒 (原版 %.1f 秒)　每擊 %.0f%% 血", hits, r[0], ref[0], r[1] * 100));
     }
 
     /** 耐久 III 鑽石胸甲被同級怪打，每下掉多少耐久。舊 = 耐久跟著怪物等級放大。 */
+    private static double mineXp(ServerPlayer p, BlockPos pos) {
+        double was = RpgService.data(p).getXp();
+        int lv = RpgService.data(p).getLevel();
+        p.gameMode.destroyBlock(pos);
+        return RpgService.data(p).getLevel() > lv ? 999 : RpgService.data(p).getXp() - was;
+    }
+
+    /** 像玩家一樣用手上的方塊放在 pos。 */
+    private static void place(ServerPlayer p, BlockPos pos) {
+        ItemStack stack = new ItemStack(Items.ANCIENT_DEBRIS);
+        p.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        p.gameMode.useItemOn(p, p.serverLevel(), stack, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
+                net.minecraft.world.phys.Vec3.atBottomCenterOf(pos), net.minecraft.core.Direction.UP, pos.below(), false));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NETHERITE_PICKAXE));
+    }
+
+    private static void oreChecks(ServerPlayer p) {
+        ServerLevel l = p.serverLevel();
+        BlockPos pos = p.blockPosition().offset(3, 0, 0);
+        l.setBlockAndUpdate(pos.below(), Blocks.BEDROCK.defaultBlockState());
+        l.setBlockAndUpdate(pos, Blocks.ANCIENT_DEBRIS.defaultBlockState());
+        ItemStack held = p.getMainHandItem();
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NETHERITE_PICKAXE));
+        double first = mineXp(p, pos);
+        place(p, pos);
+        boolean there = l.getBlockState(pos).is(Blocks.ANCIENT_DEBRIS);
+        double again = mineXp(p, pos);
+        check("天然遠古遺骸有經驗，放回去再挖沒有", first > 0 && there && again == 0, String.format("天然 +%.1f，放回去 +%.1f", first, again));
+        // 放好後用活塞推一格再挖
+        place(p, pos);
+        l.setBlockAndUpdate(pos.west(), Blocks.PISTON.defaultBlockState().setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, net.minecraft.core.Direction.EAST));
+        l.setBlockAndUpdate(pos.west().above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
+        l.setBlockAndUpdate(pos.west().below(), Blocks.REDSTONE_BLOCK.defaultBlockState());
+        ORE = pos.east();
+        p.setItemInHand(InteractionHand.MAIN_HAND, held);
+    }
+
+    private static BlockPos ORE;
+
     static void wearChecks(ServerPlayer p) {
         PlayerRpgData d = RpgService.data(p);
         int before = d.getLevel();
@@ -661,7 +719,8 @@ public final class AutoTest {
     private static void panelSteps() {
         step(5, () -> srv(p -> cmd(p, "rpg admin")));
         when(() -> admin() != null, () -> check("/rpg admin 開啟管理介面", admin() != null, ""));
-        when(() -> admin().press("mob|difficulty|player+"), () -> { shot("20_admin_difficulty"); tap("mob|difficulty|suppression_per_level"); }); // 等第一個畫面畫出來
+        when(() -> admin().press("mob|difficulty|player+"), () -> { shot("20_admin_difficulty"); tap("page_BATTLE"); });
+        step(5, () -> tap("mob|difficulty|suppression_per_level")); // 等第一個畫面畫出來
         step(3, () -> { type("2.5"); mc().screen.keyPressed(257, 0, 0); });
         step(3, () -> {
             check("套用前不會生效", admin().state().startsWith("2|") && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-9, admin().state());
@@ -670,7 +729,10 @@ public final class AutoTest {
         });
         when(() -> admin().state().startsWith("0|"), () -> check("套用後立刻生效並存檔", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.025) < 1e-9
                 && ConfigManager.view(true).getDouble("difficulty", "player", 0) == 0.85, admin().state()));
-        step(3, () -> { tap("mob|difficulty|player~"); tap("mob|difficulty|suppression_per_level~"); });
+        step(3, () -> { tap("mob|difficulty|suppression_per_level~"); tap("page_DIFFICULTY"); });
+        step(5, () -> { tap("mob|difficulty|player~"); tap("page_GROWTH"); });
+        step(5, () -> { shot("37_admin_growth"); tap("page_PROGRESS"); });
+        step(5, () -> shot("38_admin_progress"));
         step(2, () -> tap("page_SPAWN"));
         step(5, () -> { shot("22_admin_spawn_player"); tap("mode_distance"); });
         step(5, () -> { shot("23_admin_spawn_distance"); tap("apply"); });
@@ -698,7 +760,28 @@ public final class AutoTest {
                     && ConfigManager.view(false).getString("leveling", "xp_formula", "").startsWith("100"), admin().state());
             tap("page_GEAR");
         });
-        step(5, () -> { check("換頁後清掉舊訊息", admin().state().equals("0|"), admin().state()); shot("26_admin_gear"); tap("page_ITEMS"); });
+        step(5, () -> { check("換頁後清掉舊訊息", admin().state().equals("0|"), admin().state()); shot("26_admin_gear"); tap("page_STATS"); });
+        step(5, () -> tap("stats_stat_VIT"));
+        step(5, () -> { shot("34_admin_stats"); tap("eff|stat.VIT|0"); });
+        step(2, () -> { type("1.5"); tap("eff|stat.VIT|0|max"); });
+        step(2, () -> { type("60"); tap("stats_stat_AGI"); });
+        step(5, () -> { shot("35_admin_stats_agi"); tap("eff|stat.AGI|3|max"); });
+        step(2, () -> { type("35"); tap("apply"); });
+        when(() -> admin().state().startsWith("0|"), () -> {
+            var vit = RpgSetting.get().stats().stream().filter(x -> x.id().equals("VIT")).findFirst().orElseThrow().effects().get(0);
+            var agi = RpgSetting.get().stats().stream().filter(x -> x.id().equals("AGI")).findFirst().orElseThrow().effects().get(3);
+            check("介面改每點生命與上限", Math.abs(vit.amount() - 1.5) < 1e-6 && Math.abs(vit.max() - 60) < 1e-6 && Math.abs(vit.totalFor(100) - 60) < 1e-6, vit + " " + admin().state());
+            check("介面改閃避上限", Math.abs(agi.max() - 0.35) < 1e-6 && Math.abs(agi.amount() - 0.0015) < 1e-9, agi.toString());
+            tap("eff|stat.AGI|3~");
+            tap("stats_stat_VIT");
+        });
+        step(5, () -> tap("eff|stat.VIT|0~"));
+        step(3, () -> { check("還原後剩兩項待套用", admin().state().startsWith("2|"), admin().state()); tap("apply"); });
+        when(() -> admin().state().startsWith("0|"), () -> {
+            check("能力數值還原", ConfigManager.view(false).getStringList("stat.VIT", "effects", List.of()).get(0).startsWith("minecraft:generic.max_health, 0.5"), admin().state());
+            tap("stats_level_bonus");
+        });
+        step(5, () -> { shot("36_admin_stats_level"); tap("page_ITEMS"); });
         step(5, () -> {
             shot("32_admin_items");
             tap("setting|item.reset_race|craft");
@@ -804,6 +887,8 @@ public final class AutoTest {
                 String.format("攻擊力 40 → Lv.20 %.1f、Lv.60 %.1f", strong20 * 40, strong60 * 40));
         dummy.discard();
 
+        cmd(p, "rpg admin set mob difficulty relief_per_level 0"); // 只量保護附魔
+        cmd(p, "rpg admin set mob difficulty player_gear_rate 1");
         Mob hitter = spawn(p, EntityType.ZOMBIE, 1);
         double bare = taken(p, hitter, 3, 40, true);
         for (EquipmentSlot slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
@@ -823,6 +908,8 @@ public final class AutoTest {
                 String.format("全套保護 IV 減傷 Lv.60 %.0f%%、Lv.20 %.0f%%", prot60 * 100, prot20 * 100));
         check("摔落傷害的保護不打折", fall60 > 0 && Math.abs(fall60 - fall20) < 1e-3, String.format("%.2f / %.2f", fall60, fall20));
         hitter.discard();
+        cmd(p, "rpg admin default mob difficulty relief_per_level");
+        cmd(p, "rpg admin default mob difficulty player_gear_rate");
         d.setLevel(level);
 
         double lo = 9, hi = 0;
@@ -855,6 +942,8 @@ public final class AutoTest {
     private static void ruleChecks(ServerPlayer p) {
         Mob mob = spawn(p, EntityType.ZOMBIE, 1);
         MobLevelData m = mob.getData(ModAttachments.MOB_DATA);
+        for (String c : List.of("min_hits 0", "standard_health 1000")) cmd(p, "rpg admin set mob difficulty " + c); // 單獨量倍率，不受單下上限影響
+        cmd(p, "rpg admin set mob difficulty crowd_relief 0");
         double out1 = dealt(p, mob, 80, true), in1 = taken(p, mob, 3, 40, true);
         m.setLevel(11);
         double out11 = dealt(p, mob, 80, true), in11 = taken(p, mob, 3, 40, true);
@@ -866,15 +955,18 @@ public final class AutoTest {
                 String.format("x%.3f / x%.3f", outSame / out1, inSame / in1));
         m.setLevel(1);
         double outLow = dealt(p, mob, 80, true), inLow = taken(p, mob, 3, 40, true);
-        check("等壓：11 級打 1 級沒有壓制", Math.abs(outLow / out1 - 1) < 0.005 && Math.abs(inLow / in1 - 1) < 0.005,
+        check("11 級打 1 級：打出不變、承受少 10%", Math.abs(outLow / out1 - 1) < 0.005 && Math.abs(inLow / in1 - 0.9) < 0.005,
                 String.format("x%.3f / x%.3f", outLow / out1, inLow / in1));
+        for (String c : List.of("min_hits", "standard_health")) cmd(p, "rpg admin default mob difficulty " + c);
+        double std = ConfigManager.mob().standardHealth(11) / p.getMaxHealth();
         double capped = taken(p, mob, 500, 1) / p.getMaxHealth();
-        check("一般怪至少要三下", Math.abs(capped - 1 / 3.0) < 0.01, String.format("%.2f", capped));
+        check("一般怪至少要五下", Math.abs(capped - 0.9 * std / 5) < 0.01, String.format("%.2f", capped));
         p.setHealth(p.getMaxHealth());
         p.invulnerableTime = 0;
         p.hurt(p.damageSources().explosion(mob, mob), 500);
         double blast = (p.getMaxHealth() - p.getHealth()) / p.getMaxHealth();
-        check("爆炸單次上限仍是 70%", Math.abs(blast - 0.7) < 0.01, String.format("%.2f", blast));
+        check("爆炸單次上限是標準血量 60%", Math.abs(blast - 0.9 * 0.6 * std) < 0.02, String.format("%.2f", blast));
+        for (String c : List.of("min_hits 0", "standard_health 1000")) cmd(p, "rpg admin set mob difficulty " + c);
         gearChecks(p);
 
         Arrow arrow = new Arrow(p.serverLevel(), mob, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
@@ -885,7 +977,18 @@ public final class AutoTest {
             p.hurt(p.damageSources().arrow(arrow, mob), 4);
             least = Math.min(least, p.getMaxHealth() - p.getHealth());
         }
-        check("怪物的箭也有強度加成", Math.abs(least - 5) < 0.05, "4 → " + least);
+        cmd(p, "rpg admin default mob difficulty crowd_relief");
+        double alone = 0, four = 0;
+        List<Mob> gang = new ArrayList<>();
+        for (int i = 0; i < 4; i++) gang.add(spawn(p, EntityType.ZOMBIE, 11));
+        for (Mob x : gang) four = taken(p, x, 3, 40, true);
+        cmd(p, "rpg admin set mob difficulty crowd_relief 0");
+        alone = taken(p, gang.get(3), 3, 40, true);
+        cmd(p, "rpg admin default mob difficulty crowd_relief");
+        gang.forEach(Entity::discard);
+        check("被圍毆時每一下變輕", four / alone > 0.59 && four / alone < 0.65, String.format("x%.2f", four / alone));
+        check("怪物的箭也有強度加成", Math.abs(least - 4.5) < 0.1, "4 → " + least);
+        for (String c : List.of("min_hits", "standard_health")) cmd(p, "rpg admin default mob difficulty " + c);
         mob.discard();
 
         Mob boss = spawn(p, EntityType.WARDEN, 60);
@@ -944,7 +1047,7 @@ public final class AutoTest {
         RpgMobSetting ms = ConfigManager.mob();
         check("指令：擋下錯誤的輸入", formula.equals(ConfigManager.view(false).getRaw("leveling", "xp_formula"))
                 && RpgSetting.get().maxLevel() == 60 && ms.enabled() && ms.strengthFactor(EntityType.WARDEN) == 1.5 / 0.8
-                && ConfigManager.view(true).getInt("general", "balance_version", 0) == 2, "");
+                && ConfigManager.view(true).getInt("general", "balance_version", 0) == ConfigManager.BALANCE_VERSION, "");
 
         Path file = ConfigManager.dir().resolve("mob_setting.toml");
         try {

@@ -24,7 +24,7 @@ public final class RpgMobSetting {
 
     /** 分級數值：strength = 強度比例；growth = 隨等級成長的速度；maxHit = 單次傷害上限 (玩家最大血量的比例)。 */
     public record TierDef(double strength, double healthGrowth, double damageGrowth, double damageCurve,
-                          double maxHit, double xp) {
+                          double maxHit, double xp, double healthReference, double damageReference) {
         /** 該等級的傷害成長倍率。curve > 0 時前期較慢、後期較快 (以 60 級為基準)。 */
         public double damageGrowthAt(int level) {
             return damageCurve == 0.0 ? damageGrowth : damageGrowth * Math.pow(Math.max(0, level - 1) / 59.0, damageCurve);
@@ -78,6 +78,7 @@ public final class RpgMobSetting {
     private double suppression = 0.015;
     private double suppressionMax = 0.9;
     private double bodyVariance = 0.05;
+    private double excessGrowth, weakBoost, crowd, crowdMax, relief, reliefMax, gearSoft, gearRate, playerGearSoft, playerGearRate, standardHealth, standardHealthPerLevel;
     private double minHits = 3.0;
     private final Map<Tier, TierDef> tiers = new EnumMap<>(Tier.class);
     private final Map<String, Tier> tierOf = new HashMap<>();
@@ -127,7 +128,19 @@ public final class RpgMobSetting {
         s.suppression = Math.max(0.0, f.getDouble("difficulty", "suppression_per_level", 0.015));
         s.suppressionMax = Math.max(0.0, Math.min(0.99, f.getDouble("difficulty", "suppression_max_reduction", 0.9)));
         s.bodyVariance = Math.max(0.0, Math.min(0.5, f.getDouble("difficulty", "body_variance", 0.05)));
-        s.minHits = Math.max(0.0, f.getDouble("difficulty", "min_hits", 3.0));
+        s.minHits = Math.max(0.0, f.getDouble("difficulty", "min_hits", 5.0));
+        s.excessGrowth = clamp01(f.getDouble("difficulty", "excess_growth", 0.15));
+        s.weakBoost = Math.max(0.0, Math.min(1.0, f.getDouble("difficulty", "weak_boost", 0.6)));
+        s.relief = Math.max(0.0, f.getDouble("difficulty", "relief_per_level", 0.01));
+        s.reliefMax = clamp01(f.getDouble("difficulty", "relief_max", 0.4));
+        s.crowd = Math.max(0.0, f.getDouble("difficulty", "crowd_relief", 0.12));
+        s.crowdMax = Math.max(0.0, Math.min(0.95, f.getDouble("difficulty", "crowd_relief_max", 0.4)));
+        s.gearSoft = clamp01(f.getDouble("difficulty", "mob_gear_soft", 0.3));
+        s.gearRate = clamp01(f.getDouble("difficulty", "mob_gear_rate", 0.25));
+        s.standardHealth = Math.max(1.0, f.getDouble("difficulty", "standard_health", 20.0));
+        s.standardHealthPerLevel = Math.max(0.0, f.getDouble("difficulty", "standard_health_per_level", 0.375));
+        s.playerGearSoft = clamp01(f.getDouble("difficulty", "player_gear_soft", 0.45));
+        s.playerGearRate = clamp01(f.getDouble("difficulty", "player_gear_rate", 0.6));
         // Apothic Attributes 會改寫護甲公式，所以兩種情況各有一組傷害成長
         boolean apothic = ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES);
         for (Tier t : Tier.values()) {
@@ -140,7 +153,9 @@ public final class RpgMobSetting {
                     Math.max(0.0, f.getDouble(sec, apothic ? "damage_growth" : "vanilla_damage_growth", 1.0)),
                     apothic ? 0.0 : Math.max(0.0, f.getDouble(sec, "vanilla_damage_curve", 0.0)),
                     Math.max(0.0, f.getDouble(sec, "max_hit", 0.0)),
-                    Math.max(0.0, f.getDouble(sec, "xp", 1.0))));
+                    Math.max(0.0, f.getDouble(sec, "xp", 1.0)),
+                    Math.max(0.0, f.getDouble(sec, "health_reference", 0.0)),
+                    Math.max(0.0, f.getDouble(sec, "damage_reference", 0.0))));
             for (String id : f.getStringList("tier_list", low, List.of())) {
                 s.tierOf.put(id.trim().toLowerCase(Locale.ROOT), t);
             }
@@ -175,6 +190,47 @@ public final class RpgMobSetting {
     /** 等級壓制量：怪物每比玩家高一級 +suppression；玩家等級較高時為 0。 */
     public double suppression(int mobLevel, int playerLevel) {
         return Math.max(0, mobLevel - playerLevel) * suppression;
+    }
+
+    private static double clamp01(double v) { return Math.max(0.0, Math.min(1.0, v)); }
+
+    /** 同等級「標準玩家」的血量，單下傷害上限以它為準。 */
+    public double standardHealth(int level) { return standardHealth + Math.max(0, level - 1) * standardHealthPerLevel; }
+
+    /** 玩家等級比怪物高時，受到的傷害倍率 (1 = 不減)。 */
+    public double relief(int mobLevel, int playerLevel) {
+        return 1.0 - Math.min(reliefMax, Math.max(0, playerLevel - mobLevel) * relief);
+    }
+
+    /**
+     * 等級成長是以「標準怪」為準。原版數值 (含裝備、武器、附魔) 高於標準的部分已經很強，成長只算一部分，
+     * 所以不用知道是哪個模組的怪。回傳成長要乘的比例，reference = 0 代表不限制。
+     */
+    public double growthShare(double value, double reference) {
+        return reference <= 0.0 || value <= reference ? 1.0 : Math.pow(value / reference, excessGrowth - 1.0);
+    }
+
+    /**
+     * 菁英與 Boss 的傷害成長是以很痛的怪為準，原始傷害偏低的招式 (例如法師的普攻) 就會比小怪還輕，
+     * 所以越低於標準補越多，最多 3 倍成長。
+     */
+    public double weakShare(EntityType<?> type, double value, double reference) {
+        if (tier(type) == Tier.NORMAL || value >= reference || value <= 0.0) return 1.0;
+        return Math.min(3.0, Math.pow(reference / value, weakBoost));
+    }
+
+    /** 同時被多隻怪物打時，每一下剩下的比例。others = 除了這隻以外，最近也打到你的怪物數量。 */
+    public double crowdRelief(int others) { return 1.0 - Math.min(crowdMax, others * crowd); }
+
+    /** 怪物的護甲與保護附魔最後能擋掉的比例：超過 mob_gear_soft 的部分只算 mob_gear_rate。Boss 不套用。 */
+    public double gearBlock(EntityType<?> type, double blocked) {
+        if (tier(type) == Tier.BOSS || blocked <= gearSoft) return blocked;
+        return gearSoft + (blocked - gearSoft) * gearRate;
+    }
+
+    /** 玩家與女僕的護甲、保護附魔最後能擋掉怪物多少傷害。 */
+    public double playerGearBlock(double blocked) {
+        return blocked <= playerGearSoft ? blocked : playerGearSoft + (blocked - playerGearSoft) * playerGearRate;
     }
 
     public double suppressionMax() { return suppressionMax; }

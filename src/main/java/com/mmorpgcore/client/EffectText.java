@@ -34,7 +34,7 @@ public final class EffectText {
      * 屬性名稱優先使用本模組語言檔 (mmorpgcore.attr.<屬性ID，冒號換成點>)，
      * 其次才是該屬性自己的翻譯；找不到對應屬性 (模組沒安裝) 時回傳 null。
      */
-    private static String name(Effect e) {
+    static String name(Effect e) {
         if (e.isVirtual()) {
             // 沒有魔法可用時不顯示魔法傷害；有 Apothic 時生命偷取由它的屬性顯示，避免重複
             if (e.virtualName().equals("magic_damage") && !RpgSetting.get().magicMode()) return null;
@@ -59,18 +59,22 @@ public final class EffectText {
         return s.equals("-0") ? "0" : s;
     }
 
+    /** 顯示成百分比時要乘的倍數；0 = 直接顯示數值。 */
+    static double percentScale(Effect e) {
+        boolean addValue = e.op() == AttributeModifier.Operation.ADD_VALUE;
+        Double base = (!e.isVirtual() && addValue) ? RpgSetting.get().percentBase(e.attributeId()) : null;
+        if (base != null) return 100.0 / base;
+        return (e.isVirtual() && !e.virtualName().equals("food_heal")) || !addValue ? 100.0 : 0.0;
+    }
+
     public static String describe(Effect e, double points) {
         String name = name(e);
         if (name == null) return null;
 
         double v = e.totalFor(points);
-        boolean addValue = e.op() == AttributeModifier.Operation.ADD_VALUE;
-        Double base = (!e.isVirtual() && addValue) ? RpgSetting.get().percentBase(e.attributeId()) : null;
-
-        boolean percent = (e.isVirtual() && !e.virtualName().equals("food_heal")) || !addValue || base != null;
-        double shown = base != null ? v / base : v;
+        double scale = percentScale(e);
         String sign = v >= 0 ? "+" : "";
-        return name + " " + sign + (percent ? trim(shown * 100.0) + "%" : trim(shown));
+        return name + " " + sign + (scale > 0.0 ? trim(v * scale) + "%" : trim(v));
     }
 
     /** 每條效果一行，內容相同的只留一條。 */

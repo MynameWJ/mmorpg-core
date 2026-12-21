@@ -88,6 +88,11 @@ public final class SettingTemplate {
                 "名稱請用英文大寫、數字、底線，不要加空格。");
         t.inlineList("stat_ids", "STR", "INT", "AGI", "VIT").blank();
 
+        t.comment("每升一級自動獲得的基礎能力，不用花屬性點 (1 級 = 0)。格式與下方屬性相同：\"屬性ID, 每級數值, 運算方式, 最大總量\"",
+                "預設每級 +0.15 最大生命，60 級約 +9");
+        t.section("level_bonus");
+        t.list("effects", "minecraft:generic.max_health, 0.15, ADD_VALUE, 30").blank();
+
         stat(t, "STR", "力量",
                 "mmorpgcore:melee_damage, 0.016",
                 "apothic_attributes:crit_damage, 0.003, ADD_VALUE");
@@ -176,6 +181,23 @@ public final class SettingTemplate {
         t.comment("============================================================",
                 " 經驗來源 (xp_sources)：這些是「基礎經驗」，之後還會乘上職業倍率、種族加成、加倍券",
                 "============================================================");
+        t.section("party").blank();
+        t.comment("組隊：/rpg party invite <玩家>，或按 O 開啟面板的「隊伍」分頁。false = 關閉組隊 (多人打怪仍會依傷害分經驗)");
+        t.entry("enabled", "true").blank();
+        t.comment("一隊最多幾人");
+        t.entry("max_size", "5").blank();
+        t.comment("附近每多一位隊友，這隻怪的總經驗增加多少 (0.2 = 20%)");
+        t.entry("bonus_per_member", "0.2").blank();
+        t.comment("沒動手的隊友要離怪物多少格內、而且在同一個維度才能分到經驗。有達到 min_share 的人死掉或跑遠了一樣有份");
+        t.entry("range", "64.0").blank();
+        t.comment("隊伍的經驗有多少比例大家平分，其餘依各自造成的傷害分 (0.5 = 一半一半)，讓坦克與輔助也有份。隊長可以在隊伍分頁改成全部平均或只看傷害");
+        t.entry("equal_share", "0.5").blank();
+        t.comment("用鐵魔法補隊友的血也算貢獻：把一位隊友從空血補滿，等於打掉怪物多少比例的血 (看死前 30 秒內的補血量，0 = 不算)");
+        t.entry("heal_weight", "0.5").blank();
+        t.comment("造成的傷害低於這個比例就分不到 (0.05 = 5%)，隊友的傷害會合併計算，補刀的人一定有");
+        t.entry("min_share", "0.05").blank();
+        t.comment("隊友能不能互相傷害 (含女僕與寵物)。這是預設值，隊長可以在隊伍分頁切換自己隊伍的");
+        t.entry("friendly_fire", "false").blank();
         t.section("xp_sources").blank();
         t.comment("挖礦基礎經驗 / 深板岩礦、下界石英、遠古遺骸的基礎經驗");
         t.entry("mining_xp", "12.0");

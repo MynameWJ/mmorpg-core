@@ -108,6 +108,10 @@ public final class RpgSetting {
     private List<String> lootExclude = List.of();
 
     private double gearMobWear;
+    private List<Effect> levelEffects = List.of();
+    private boolean partyEnabled, partyFriendlyFire;
+    private int partyMaxSize;
+    private double partyBonus, partyRange, partyEqualShare, partyMinShare, partyHealWeight;
     private boolean gearEnabled;
     private Expr gearArmor;
     private Expr gearToughness;
@@ -219,6 +223,16 @@ public final class RpgSetting {
                 s.addStat(f, id);
             }
         }
+
+        s.partyEnabled = f.getBool("party", "enabled", true);
+        s.partyFriendlyFire = f.getBool("party", "friendly_fire", false);
+        s.partyMaxSize = Math.max(2, Math.min(32, f.getInt("party", "max_size", 5)));
+        s.partyBonus = Math.max(0.0, f.getDouble("party", "bonus_per_member", 0.2));
+        s.partyRange = Math.max(1.0, f.getDouble("party", "range", 64.0));
+        s.partyEqualShare = Math.max(0.0, Math.min(1.0, f.getDouble("party", "equal_share", 0.5)));
+        s.partyMinShare = Math.max(0.0, Math.min(1.0, f.getDouble("party", "min_share", 0.05)));
+        s.partyHealWeight = Math.max(0.0, f.getDouble("party", "heal_weight", 0.5));
+        s.levelEffects = Effect.parseList(f.getStringList("level_bonus", "effects", List.of()), "[level_bonus]");
 
         // ---- 種族 ----
         for (String id : RpgRules.RACES) {
@@ -390,6 +404,22 @@ public final class RpgSetting {
         return cumulativePoints[lv];
     }
 
+    public boolean partyEnabled() { return partyEnabled; }
+    /** 隊長沒有自己切換過的隊伍使用這個值。 */
+    public boolean partyFriendlyFire() { return partyFriendlyFire; }
+    public int partyMaxSize() { return partyMaxSize; }
+    /** 附近每多一位隊友，總經驗增加的比例。 */
+    public double partyBonus() { return partyBonus; }
+    public double partyRange() { return partyRange; }
+    /** 隊伍的經驗有多少比例平均分，其餘依傷害分。 */
+    public double partyEqualShare() { return partyEqualShare; }
+    public double partyMinShare() { return partyMinShare; }
+    /** 補滿一位隊友等於打掉怪物多少比例的血。 */
+    public double partyHealWeight() { return partyHealWeight; }
+
+    /** 每升一級自動獲得的效果。 */
+    public List<Effect> levelEffects() { return levelEffects; }
+
     public List<StatDef> stats() {
         return stats;
     }
@@ -446,6 +476,9 @@ public final class RpgSetting {
             for (Effect e : st.effects()) {
                 if (e.attributeId().equals(id)) sum += e.totalFor(pts);
             }
+        }
+        for (Effect e : levelEffects) {
+            if (e.attributeId().equals(id)) sum += e.totalFor(Math.max(0, data.getLevel() - 1));
         }
         RaceDef race = races.get(data.getRace());
         if (race != null) {

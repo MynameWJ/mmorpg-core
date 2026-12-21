@@ -7,6 +7,7 @@ import com.mmorpgcore.config.RpgMobSetting;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.data.MobLevelData;
 import com.mmorpgcore.data.ModAttachments;
+import com.mmorpgcore.data.PlacedOres;
 import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.logic.GearScaling;
 import com.mmorpgcore.logic.MaidService;
@@ -21,10 +22,14 @@ import com.mmorpgcore.util.RpgSync;
 import com.mmorpgcore.util.RpgTags;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.DoubleUnaryOperator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -71,8 +76,10 @@ import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -178,7 +185,7 @@ public final class RpgEventHandlers {
     // =====================================================================
     // 3. 挖礦 / 農作物收成 (BreakEvent)
     // =====================================================================
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST) // 等領地模組決定要不要取消
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)
                 || !RpgService.isRealPlayer(player) || player.isCreative()) return;
@@ -200,6 +207,11 @@ public final class RpgEventHandlers {
     }
 
     private static void handleOre(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
+        // 放置過的礦再挖不給經驗 (遠古遺骸不用絲綢之觸也會掉自己)
+        if (PlacedOres.remove(level, pos)) {
+            RpgService.actionBar(player, "§7放置過的礦石不提供挖礦經驗");
+            return;
+        }
         // Anti-Silk Touch Exploit：絲綢之觸且掉落「礦石方塊本身」→ 不給經驗
         if (silkTouchYieldsBlock(player, level, state, pos)) {
             RpgService.actionBar(player, "§7以絲綢之觸採集的礦石不提供挖礦經驗");
@@ -349,30 +361,6 @@ public final class RpgEventHandlers {
     }
 
     // =====================================================================
-    // 5. 戰鬥經驗 (擊殺敵對生物；非敵對但有等級的生物是否給經驗由 mob_setting 決定)
-    // =====================================================================
-    @SubscribeEvent
-    public static void onLivingDeath(LivingDeathEvent event) {
-        LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide()) return;
-        if (!(event.getSource().getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-
-        boolean leveled = victim.hasData(ModAttachments.MOB_DATA)
-                && victim.getData(ModAttachments.MOB_DATA).isInitialized();
-        boolean hostile = victim instanceof Enemy;
-        if (!hostile && !(leveled && ConfigManager.mob().nonHostileGivesXp())) return;
-
-        int mobLevel = leveled ? victim.getData(ModAttachments.MOB_DATA).getLevel() : 1;
-        double baseHealth = victim.getAttributeBaseValue(Attributes.MAX_HEALTH); // 不含等級加成的基礎血量
-        double baseXp = RpgSetting.get().combatXp(baseHealth, mobLevel, RpgService.data(player).getLevel());
-        if (leveled) baseXp *= ConfigManager.mob().tierDef(victim.getType()).xp();
-
-        double gained = RpgService.grantXp(player, baseXp, XpSource.COMBAT);
-        RpgService.actionBar(player, String.format("§c擊殺 §f+§a%.1f §fXP", gained));
-        RpgSync.sync(player);
-    }
-
-    // =====================================================================
     // 6. 怪物動態等級
     // =====================================================================
     @SubscribeEvent
@@ -479,6 +467,9 @@ public final class RpgEventHandlers {
     public static void onDamagePre(LivingDamageEvent.Pre event) {
         DamageSource source = event.getSource();
         MobLevelData victimData = levelData(event.getEntity());
+        if (victimData != null && (source.getEntity() instanceof ServerPlayer || MaidService.data(source.getEntity()) != null)) {
+            softenGear(event, share -> ConfigManager.mob().gearBlock(event.getEntity().getType(), share));
+        }
         if (victimData != null && victimData.getGuard() > 1.0D) { // 血量超過 1024 上限的部分
             event.setNewDamage((float) (event.getNewDamage() / victimData.getGuard()));
         }
@@ -575,18 +566,48 @@ public final class RpgEventHandlers {
         MobLevelData mob = levelData(attacker);
         if (mob == null) return;
         RpgMobSetting ms = ConfigManager.mob();
+        softenGear(event, ms::playerGearBlock);
         double damage = event.getNewDamage();
         double maxHit = ms.maxHit(attacker.getType(), event.getSource().is(DamageTypeTags.IS_EXPLOSION));
-        if (maxHit > 0.0D) damage = Math.min(damage, target.getMaxHealth() * maxHit);
-        damage *= 1.0D + ms.suppression(mob.getLevel(), targetLevel);
+        if (maxHit > 0.0D) damage = MobScaling.softLimit(damage, maxHit * (target instanceof Player
+                // 用同等級的標準血量，不用自己的血量：不然體質點再多，能扛的下數都一樣
+                ? Math.min(ms.standardHealth(targetLevel), target.getMaxHealth() * 1.8D) : target.getMaxHealth()));
+        damage *= (1.0D + ms.suppression(mob.getLevel(), targetLevel)) * ms.relief(mob.getLevel(), targetLevel)
+                * ms.crowdRelief(crowd(target, attacker));
         event.setNewDamage((float) damage);
+    }
+
+    private static final Map<LivingEntity, Map<UUID, Long>> ATTACKERS = new WeakHashMap<>();
+
+    /** 最近 2 秒內還有幾隻別的怪物打到他。 */
+    private static int crowd(LivingEntity target, Entity attacker) {
+        long now = target.level().getGameTime();
+        Map<UUID, Long> recent = ATTACKERS.computeIfAbsent(target, k -> new HashMap<>());
+        recent.put(attacker.getUUID(), now);
+        recent.values().removeIf(t -> now - t > 40 || t > now);
+        return recent.size() - 1;
+    }
+
+    /** 原版鑽石裝擋八成、加保護 IV 擋九成以上，裝備一好就完全打不動 (怪物和玩家都是)，所以越高的部分只算一部分。 */
+    private static void softenGear(LivingDamageEvent.Pre event, DoubleUnaryOperator limit) {
+        double blocked = event.getContainer().getReduction(DamageContainer.Reduction.ARMOR)
+                + event.getContainer().getReduction(DamageContainer.Reduction.ENCHANTMENTS);
+        double full = event.getNewDamage() + blocked;
+        if (blocked <= 0.0D || full <= 0.0D) return;
+        double share = blocked / full;
+        double kept = limit.applyAsDouble(share);
+        if (kept < share) event.setNewDamage((float) (full * (1.0D - kept)));
     }
 
     /** 怪物的等級傷害倍率：近戰、箭、爆炸、法術都會套用。 */
     @SubscribeEvent
     public static void onMobAttack(LivingIncomingDamageEvent event) {
         MobLevelData mob = levelData(event.getSource().getEntity());
-        if (mob != null && mob.getDamage() != 1.0D) event.setAmount((float) (event.getAmount() * mob.getDamage()));
+        if (mob == null) return;
+        double factor = MobScaling.hitFactor((Mob) event.getSource().getEntity(), mob, event.getAmount(),
+                event.getEntity() instanceof Player, ConfigManager.mob());
+        mob.setLastHit(factor);
+        if (factor != 1.0D) event.setAmount((float) (event.getAmount() * factor));
     }
 
     /** 內建閃避：同樣只在沒安裝 Apothic Attributes 時生效。 */

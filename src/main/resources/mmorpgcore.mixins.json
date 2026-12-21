@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.mmorpgcore.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["EntityMixin", "LivingEntityMixin", "ServerPlayerMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

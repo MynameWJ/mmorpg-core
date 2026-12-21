@@ -15,6 +15,7 @@ import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -42,6 +43,9 @@ public final class MobScaling {
         RpgMobSetting.TierDef tier = ms.tierDef(mob.getType());
         double strength = ms.strengthFactor(mob.getType());
         double damage = 1.0;
+        AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
+        // 原版血量 (含其他模組與裝備的加成) 越高，等級加的比例越少
+        double healthShare = health == null ? 1.0 : ms.growthShare(uncapped(health), tier.healthReference());
 
         if (!active.isEmpty() && level > 1) {
             double[] points = distribute(mob, level, ms, active);
@@ -65,7 +69,7 @@ public final class MobScaling {
                     damage += amount * tier.damageGrowthAt(level);
                     continue;
                 }
-                if (sample.attributeId().equals("minecraft:generic.max_health")) amount *= tier.healthGrowth();
+                if (sample.attributeId().equals("minecraft:generic.max_health")) amount *= tier.healthGrowth() * healthShare;
                 Holder<Attribute> holder = sample.attribute().orElse(null);
                 if (holder == null) continue;
                 AttributeInstance inst = mob.getAttribute(holder);
@@ -79,14 +83,32 @@ public final class MobScaling {
         MobLevelData data = mob.getData(ModAttachments.MOB_DATA);
         double body = data.getBody() * ms.bodyVariance(mob.getType());
         data.setDamage(Math.max(0.0, damage * strength * (1.0 - body)));
+        data.setGrowth(damage);
         data.setGuard(1.0);
-        AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
         if (health != null) {
             health.addOrReplacePermanentModifier(new AttributeModifier(RpgRules.id("mob_level/strength"),
                     strength * (1.0 + body) - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             data.setGuard(Math.max(1.0, uncapped(health) / Math.max(1.0, health.getValue())));
         }
         mob.setHealth(mob.getMaxHealth());
+    }
+
+    /**
+     * 這一下攻擊的傷害倍率。用「原始傷害」判斷，所以穿裝、鑽石劍、力量附魔、模組怪寫死的招式都算在內：
+     * 普通攻擊完整吃到等級成長，本來就很痛的攻擊只多一點。
+     */
+    public static double hitFactor(Mob mob, MobLevelData data, double raw, boolean onPlayer, RpgMobSetting ms) {
+        double growth = data.getGrowth();
+        if (growth <= 1.0 || raw <= 0.0) return data.getDamage();
+        double reference = ms.tierDef(mob.getType()).damageReference();
+        if (onPlayer && mob.level().getDifficulty() == Difficulty.HARD) reference *= 1.5; // 困難模式原版就乘過 1.5
+        return data.getDamage() / growth * (1.0 + (growth - 1.0) * ms.growthShare(raw, reference) * ms.weakShare(mob.getType(), raw, reference));
+    }
+
+    /** 單下傷害上限：一半以內照算，越接近上限增加得越慢。直接截斷的話，鐵裝和鑽裝被打會一樣痛。 */
+    public static double softLimit(double damage, double limit) {
+        double knee = limit / 2.0;
+        return damage <= knee ? damage : knee + knee * (1.0 - Math.exp(-(damage - knee) / knee));
     }
 
     /** 設定變更後重新計算：等級不變 (只夾在新的上下限內)，血量維持原本的百分比。 */

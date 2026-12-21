@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ModPayloads {
     private ModPayloads() {}
 
-    public static final String PROTOCOL_VERSION = "5";
+    public static final String PROTOCOL_VERSION = "6";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -30,6 +30,8 @@ public final class ModPayloads {
         registrar.playToClient(SyncSettingPayload.TYPE, SyncSettingPayload.STREAM_CODEC,
                 ModPayloads::handleSetting);
         registrar.playToClient(SyncMaidPayload.TYPE, SyncMaidPayload.STREAM_CODEC, ModPayloads::handleMaid);
+        registrar.playToClient(PartyPayload.TYPE, PartyPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() -> PartyPayload.current = payload));
         registrar.playToClient(AdminConfigPayload.TYPE, AdminConfigPayload.STREAM_CODEC, ModPayloads::handleAdminConfig);
         registrar.playToServer(AdminEditPayload.TYPE, AdminEditPayload.STREAM_CODEC, ModPayloads::handleAdminEdit);
         registrar.playToServer(AllocateStatPayload.TYPE, AllocateStatPayload.STREAM_CODEC,

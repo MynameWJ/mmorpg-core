@@ -8,6 +8,7 @@ import com.mmorpgcore.config.RpgMobSetting;
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.data.MaidRpgData;
 import com.mmorpgcore.data.MobLevelData;
+import com.mmorpgcore.data.PlacedOres;
 import com.mmorpgcore.logic.GearScaling;
 import com.mmorpgcore.logic.MaidService;
 import com.mmorpgcore.util.RpgRules.XpSource;
@@ -95,21 +96,6 @@ public final class MaidEventHandlers {
         if (maid.getRandom().nextDouble() < chance) MaidCompat.give(maid, GunCompat.ammo(gun));
     }
 
-    // ------------------------------------------------------------------ 經驗
-    @SubscribeEvent
-    public static void onKill(LivingDeathEvent event) {
-        LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide()) return;
-        MaidRpgData data = MaidService.data(event.getSource().getEntity());
-        if (data == null) return;
-        MobLevelData mob = RpgEventHandlers.levelData(victim);
-        if (!(victim instanceof Enemy) && !(mob != null && ConfigManager.mob().nonHostileGivesXp())) return;
-        double xp = RpgSetting.get().combatXp(victim.getAttributeBaseValue(Attributes.MAX_HEALTH),
-                mob == null ? 1 : mob.getLevel(), data.getLevel());
-        if (mob != null) xp *= ConfigManager.mob().tierDef(victim.getType()).xp();
-        MaidService.grantXp((Mob) event.getSource().getEntity(), xp, XpSource.COMBAT);
-    }
-
     /** 吃東西：和玩家一樣，同一種料理只有第一次給經驗 (或依設定遞減)。 */
     @SubscribeEvent
     public static void onEat(LivingEntityUseItemEvent.Finish event) {
@@ -139,6 +125,7 @@ public final class MaidEventHandlers {
         Mob maid = (Mob) event.getCause();
         RpgSetting s = RpgSetting.get();
         if (RpgTags.isOre(state)) {
+            if (PlacedOres.remove(level, BlockPos.containing(event.getEventPosition()))) return; // 放置過的礦
             boolean silk = EnchantmentHelper.getItemEnchantmentLevel(level.registryAccess()
                     .lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), maid.getMainHandItem()) > 0;
             if (silk) return;

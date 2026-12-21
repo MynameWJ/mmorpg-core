@@ -53,26 +53,54 @@ public final class MobSettingTemplate {
         t.entry("elite", "1.2");
         t.entry("boss", "1.5").blank();
         t.comment("等級壓制：怪物每比玩家高 1 級，該玩家打牠的傷害減少、牠打該玩家的傷害增加的比例 (0.015 = 1.5%)。",
-                "依每位玩家自己的等級計算，不影響隊友；玩家等級比怪物高時沒有壓制。填 0 = 關閉。");
+                "依每位玩家自己的等級計算，不影響隊友。填 0 = 關閉。");
         t.entry("suppression_per_level", "0.015");
         t.comment("玩家傷害最多被壓制多少 (0.9 = 最少還有 10% 傷害)");
         t.entry("suppression_max_reduction", "0.9").blank();
+        t.comment("玩家每比怪物高 1 級，受到的傷害減少的比例 (0.01 = 1%)。填 0 = 關閉");
+        t.entry("relief_per_level", "0.01");
+        t.comment("上面那項最多減少多少 (0.4 = 最多少 40%)");
+        t.entry("relief_max", "0.4").blank();
+        t.comment("被圍毆時的減傷：2 秒內每多一隻不同的怪打到你，每一下減少多少，以及最多減少多少。單挑不受影響 (0 = 關閉)");
+        t.entry("crowd_relief", "0.12");
+        t.entry("crowd_relief_max", "0.4").blank();
         t.comment("體質差異：每隻一般怪出生時各骰一次，最多差這個比例 (0.05 = 5%)。血量比較多的，傷害就等比例比較少，",
                 "所以平均難度不變。菁英與 Boss 不骰。填 0 = 同種同級的怪完全一樣");
         t.entry("body_variance", "0.05").blank();
-        t.comment("裝備太差時的保護：滿血時至少要被同級的一般怪打幾下才會倒 (爆炸不算，仍使用下面的 max_hit)。填 0 = 關閉");
-        t.entry("min_hits", "3").blank();
+        t.comment("裝備太差時的保護：標準血量的玩家，滿血時至少要被同級的一般怪打幾下才會倒 (爆炸不算，仍使用下面的 max_hit)。填 0 = 關閉",
+                "傷害超過上限的一半後會越加越少，所以裝備好還是會比較耐打");
+        t.entry("min_hits", "5").blank();
+        t.comment("同等級「標準玩家」的血量 = standard_health + (等級 - 1) x standard_health_per_level，預設是把 15% 屬性點給體質的人 (60 級約 42)。",
+                "min_hits 與 max_hit 都用它計算，所以血比標準少的人會更快倒，體質點得多的人能多扛幾下");
+        t.entry("standard_health", "20.0");
+        t.entry("standard_health_per_level", "0.375").blank();
+        t.comment("原版就很強的怪，超過標準的部分吃到幾成等級成長 (標準看下面各分級的 health_reference / damage_reference)。",
+                "看的是實際血量與每一下的原始傷害，所以穿裝、拿鑽石劍、附魔弓和所有模組怪都會自動套用。",
+                "0 = 超過的部分只保留原版數值，1 = 全部照倍率放大 (1.5.0 以前的做法)");
+        t.entry("excess_growth", "0.15").blank();
+        t.comment("菁英與 Boss 原始傷害偏低的招式要補多少，免得菁英法師的普攻比小怪還輕 (0 = 不補，1 = 補最多)");
+        t.entry("weak_boost", "0.6").blank();
+        t.comment("怪物穿裝時，護甲與保護附魔能完整擋掉多少傷害 (0.3 = 30%)。Boss 不受限制");
+        t.entry("mob_gear_soft", "0.3");
+        t.comment("超過上面那項的部分只算幾成 (0.25 = 四分之一；1 = 和原版一樣，全套鑽石保護 IV 會擋九成)");
+        t.entry("mob_gear_rate", "0.25").blank();
+        t.comment("玩家與女僕被怪物打時，護甲與保護附魔能完整擋掉多少傷害 (0.45 = 45%，大約是鐵裝)");
+        t.entry("player_gear_soft", "0.45");
+        t.comment("超過上面那項的部分算幾成。1 = 和原版一樣 (好裝備幾乎無敵)，0 = 鑽石裝和鐵裝差不多");
+        t.entry("player_gear_rate", "0.6").blank();
 
         t.comment("各分級的細部設定：",
                 "  health_growth / damage_growth = 隨等級成長的速度 (1 = 完整吃到下面 mob_stat 的成長)。",
                 "     菁英與 Boss 的原版數值本來就是為好裝備設計的，所以成長比一般怪慢，不代表比較弱。",
                 "  vanilla_damage_growth / vanilla_damage_curve = 沒裝 Apothic Attributes 時改用這組傷害成長 (因為護甲公式不同)。",
                 "     curve 越大，前期成長越慢、後期越快；0 = 固定速度",
-                "  max_hit = 單次攻擊最多打掉玩家最大血量的多少，避免滿血被秒殺 (0 = 不限制；等級壓制另外加上去)",
-                "  xp = 擊殺經驗倍率");
-        tier(t, "NORMAL", 1.0, 1.0, 1.58, 0.95, 0.7, 1.0);
-        tier(t, "ELITE", 0.44, 0.15, 0.13, 0.0, 0.8, 1.5);
-        tier(t, "BOSS", 0.44, 0.11, 0.1, 0.0, 0.9, 2.0);
+                "     預設以「沒附魔的鐵裝打起來普通」為基準，鑽石、獄髓與保護附魔會越來越耐打。",
+                "  max_hit = 單次攻擊最多打掉標準血量的多少，避免滿血被秒殺 (0 = 不限制；等級壓制另外加上去)",
+                "  xp = 擊殺經驗倍率",
+                "  health_reference / damage_reference = 標準怪的原版血量與單下傷害，超過的部分成長變少 (0 = 不限制)");
+        tier(t, "NORMAL", 1.0, 0.45, 0.42, 0.4, 0.6, 1.0, 20, 3);
+        tier(t, "ELITE", 0.44, 0.05, 0.04, 0.0, 0.35, 1.5, 27, 13);
+        tier(t, "BOSS", 0.44, 0.04, 0.03, 0.0, 0.5, 2.0, 500, 30);
         t.comment("哪些怪物屬於哪一級 (填生物 ID)。沒列出的：被模組標記為 Boss 的算 Boss，其餘算一般怪。",
                 "也可以在遊戲內用 /rpg admin tier <生物> <normal|elite|boss> 修改。");
         t.section("tier_list");
@@ -173,14 +201,16 @@ public final class MobSettingTemplate {
     }
 
     private static void tier(ConfigTemplate t, String id, double health, double damage, double vanilla, double curve,
-                             double maxHit, double xp) {
+                             double maxHit, double xp, int healthRef, int damageRef) {
         t.section("tier." + id);
         t.entry("health_growth", String.valueOf(health));
         t.entry("damage_growth", String.valueOf(damage));
         t.entry("vanilla_damage_growth", String.valueOf(vanilla));
         t.entry("vanilla_damage_curve", String.valueOf(curve));
         t.entry("max_hit", String.valueOf(maxHit));
-        t.entry("xp", String.valueOf(xp)).blank();
+        t.entry("xp", String.valueOf(xp));
+        t.entry("health_reference", String.valueOf(healthRef));
+        t.entry("damage_reference", String.valueOf(damageRef)).blank();
     }
 
     private static void mobStat(ConfigTemplate t, String id, String name, double weight, String note, String... effects) {

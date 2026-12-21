@@ -15,7 +15,7 @@ public final class ConfigManager {
     public static final String DIR_NAME = "mmorpg";
 
     /** 平衡數值的版本；提高後，舊設定檔會自動備份並換成新數值。 */
-    public static final int BALANCE_VERSION = 2;
+    public static final int BALANCE_VERSION = 3;
 
     private static volatile RpgMobSetting mob;
     private static volatile String settingText = "";
@@ -66,6 +66,7 @@ public final class ConfigManager {
     private static ConfigFile upgrade(Path path, ConfigFile old, String... keep) throws IOException {
         int version = old.getInt("general", "balance_version", 1);
         if (!Files.exists(path) || version >= BALANCE_VERSION) return old;
+        if (version == 2) return upgradeFrom2(path, old);
         Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v" + version + ".toml"));
         if (!Files.exists(backup)) Files.copy(path, backup);
         LOGGER.warn("[MMORPG Core] {} 已升級為新的平衡數值，舊檔備份在 {}", path.getFileName(), backup);
@@ -76,6 +77,31 @@ public final class ConfigManager {
         }
         old.section("mob_enabled").forEach((k, v) -> kept.put("mob_enabled", k, v));
         return kept; // 缺少的項目 (包含版本) 由呼叫端用範本補齊並寫回
+    }
+
+    /** 1.5.1：只更新沒被改過的平衡數值，其他設定 (等級方式、合成表、分級…) 全部保留。 */
+    private static ConfigFile upgradeFrom2(Path path, ConfigFile file) throws IOException {
+        Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v2.toml"));
+        if (!Files.exists(backup)) Files.copy(path, backup);
+        file.put("general", "balance_version", String.valueOf(BALANCE_VERSION));
+        if (path.getFileName().toString().startsWith("mob_")) {
+            replace(file, "difficulty", "min_hits", 3, "5");
+            replace(file, "tier.NORMAL", "max_hit", 0.7, "0.6");
+            replace(file, "tier.ELITE", "max_hit", 0.8, "0.35");
+            replace(file, "tier.NORMAL", "vanilla_damage_growth", 1.58, "0.42");
+            replace(file, "tier.NORMAL", "vanilla_damage_curve", 0.95, "0.4");
+            replace(file, "tier.NORMAL", "damage_growth", 1.0, "0.45");
+            replace(file, "tier.ELITE", "vanilla_damage_growth", 0.13, "0.04");
+            replace(file, "tier.ELITE", "damage_growth", 0.15, "0.05");
+            replace(file, "tier.BOSS", "vanilla_damage_growth", 0.1, "0.03");
+            replace(file, "tier.BOSS", "damage_growth", 0.11, "0.04");
+            replace(file, "tier.BOSS", "max_hit", 0.9, "0.5");
+        }
+        return file;
+    }
+
+    private static void replace(ConfigFile file, String section, String key, double from, String to) {
+        if (file.has(section, key) && Math.abs(file.getDouble(section, key, from) - from) < 1.0E-9) file.put(section, key, to);
     }
 
     // ------------------------------------------------------------------ 遊戲內指令編輯
