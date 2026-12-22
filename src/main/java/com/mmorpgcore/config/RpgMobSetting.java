@@ -89,7 +89,7 @@ public final class RpgMobSetting {
         RpgMobSetting s = new RpgMobSetting();
         s.enabled = f.getBool("general", "enabled", true);
         s.minLevel = Math.max(1, f.getInt("general", "min_level", 1));
-        s.maxLevel = Math.max(s.minLevel, f.getInt("general", "max_level", 60));
+        s.maxLevel = f.getInt("general", "max_level", 0);
         s.showName = f.getBool("general", "show_level_name", true);
         s.nonHostileGivesXp = f.getBool("general", "non_hostile_gives_xp", false);
 
@@ -260,7 +260,8 @@ public final class RpgMobSetting {
 
     public boolean enabled() { return enabled; }
     public int minLevel() { return minLevel; }
-    public int maxLevel() { return maxLevel; }
+    /** 0 = 跟著玩家的等級上限。 */
+    public int maxLevel() { return Math.max(minLevel, maxLevel > 0 ? maxLevel : RpgSetting.get().maxLevel()); }
     public boolean showName() { return showName; }
     public boolean nonHostileGivesXp() { return nonHostileGivesXp; }
     public double scanRadius() { return scanRadius; }

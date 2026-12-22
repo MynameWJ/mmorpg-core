@@ -16,7 +16,7 @@
   "tooltip.mmorpgcore.xp_boost.1": "右鍵使用：所有經驗 x%s，持續 30 分鐘",
   "tooltip.mmorpgcore.xp_boost.2": "可疊加時間；同時持有多種倍率時，只有最高倍率會倒數",
   "tooltip.mmorpgcore.reset_race": "右鍵使用：重置種族 (職業不變)，之後按 O 重新選擇",
-  "tooltip.mmorpgcore.reset_class": "右鍵使用：重置職業 (種族不變)，之後按 O 重新選擇",
+  "tooltip.mmorpgcore.reset_class": "右鍵使用：重選主職與副職專精 (種族、等級不變)，之後按 O 選擇",
   "tooltip.mmorpgcore.reset_stats": "右鍵使用：退還所有已配置的屬性點",
   "mmorpgcore.attr.minecraft.generic.max_health": "最大生命值",
   "mmorpgcore.attr.minecraft.generic.attack_damage": "攻擊傷害",
@@ -100,5 +100,15 @@
   "advancements.mmorpgcore.level_50.title": "Lv.50 一方強者",
   "advancements.mmorpgcore.level_60.title": "Lv.60 登峰造極",
   "advancements.mmorpgcore.level.title": "Lv.%s 傳說",
-  "advancements.mmorpgcore.level.description": "達到 %s 級"
+  "advancements.mmorpgcore.level.description": "達到 %s 級",
+  "effect.mmorpgcore.dish_heal": "料理回血",
+  "effect.mmorpgcore.dish_health": "料理增益",
+  "advancements.mmorpgcore.job_10.title": "學徒出師",
+  "advancements.mmorpgcore.job_10.description": "任一副職升到 10 級",
+  "advancements.mmorpgcore.job_30.title": "有兩把刷子",
+  "advancements.mmorpgcore.job_30.description": "副職專精升到 30 級",
+  "advancements.mmorpgcore.job_max.title": "一代宗師",
+  "advancements.mmorpgcore.job_max.description": "副職專精練到滿級",
+  "advancements.mmorpgcore.job_all.title": "樣樣都會",
+  "advancements.mmorpgcore.job_all.description": "四個副職都練到 20 級"
 }

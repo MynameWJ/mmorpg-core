@@ -91,6 +91,7 @@ final class SquadTest {
             if (swings == 0) ack("done");
             return false;
         }
+        if (walking) fight(mc);
         String c = read("cmd_" + ME + "_" + next);
         if (c == null) return false;
         String[] w = c.split(" ");
@@ -100,6 +101,15 @@ final class SquadTest {
             case "close" -> { mc.setScreen(null); ack("ok"); }
             case "press" -> ack(String.valueOf(mc.screen instanceof RpgStatusScreen s && s.press(w[1])));
             case "shot" -> { AutoTest.shot(w[1]); ack("ok"); }
+            case "relog" -> {
+                ack("ok");
+                mc.level.disconnect();
+                mc.disconnect(new TitleScreen());
+                String at = "127.0.0.1:" + PORT;
+                ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(at), new ServerData("squad", at, ServerData.Type.OTHER), false, null);
+            }
+            case "tab" -> { mc.options.keyPlayerList.setDown(w[1].equals("on")); ack("ok"); }
+            case "walk" -> { walking = w[1].equals("on"); if (!walking) mc.options.keyUp.setDown(false); ack("ok"); }
             case "respawn" -> { mc.player.respawn(); mc.setScreen(null); ack("ok"); }
             case "report" -> {
                 PartyPayload p = PartyPayload.current;
@@ -108,6 +118,21 @@ final class SquadTest {
             default -> { ack("bye"); quit = true; }
         }
         return false;
+    }
+
+    private static boolean walking;
+
+    /** 自動走向最近的怪物並揮劍，走的是真正的移動與攻擊封包。 */
+    private static void fight(net.minecraft.client.Minecraft mc) {
+        Mob best = null;
+        for (Entity e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Enemy && e instanceof Mob m && m.isAlive() && (best == null || m.distanceTo(mc.player) < best.distanceTo(mc.player))) best = m;
+        if (best == null || !mc.player.isAlive()) { mc.options.keyUp.setDown(false); return; }
+        look(best);
+        mc.options.keyUp.setDown(best.distanceTo(mc.player) > 2.6);
+        if (best.distanceTo(mc.player) < 3.2 && mc.player.getAttackStrengthScale(0) >= 1) {
+            mc.gameMode.attack(mc.player, best);
+            mc.player.swing(InteractionHand.MAIN_HAND);
+        }
     }
 
     private static void ack(String value) { write("ack_" + ME + "_" + next++, value); }
@@ -227,11 +252,27 @@ final class SquadTest {
             AutoTest.shot("squad_members");
             order("S2", "shot squad_members_guest");
         });
+        // ---- 遊戲畫面左上角的隊友血量、TAB 名單的等級 ----
+        server(5, h -> { get(h, "S2").setHealth(7); get(h, "S3").setHealth(14); all("close"); });
+        AutoTest.step(5, () -> AutoTest.mc().setScreen(null));
+        AutoTest.step(25, () -> { AutoTest.shot("squad_hud"); AutoTest.mc().options.keyPlayerList.setDown(true); });
+        AutoTest.step(10, () -> {
+            AutoTest.shot("squad_tab");
+            AutoTest.mc().options.keyPlayerList.setDown(false);
+            int named = 0;
+            for (var i : AutoTest.mc().getConnection().getOnlinePlayers()) if (i.getTabListDisplayName() != null && i.getTabListDisplayName().getString().contains("Lv.30")) named++;
+            ok("TAB 名單顯示等級", named == 4, named + " 人");
+            for (var m : PartyPayload.current.members()) if (m.name().equals("S2")) ok("隊友血量與等級同步", Math.abs(m.health() * m.maxHealth() - 7) < 1.1 && m.level() == 30, m.toString());
+            AutoTest.mc().setScreen(new RpgStatusScreen());
+        });
+        AutoTest.step(5, () -> press("tab_PARTY"));
         // ---- 踢人、再邀請 ----
         then(5, () -> press("party_kick_S4"));
         then(30, () -> order("S4", "report"));
         then(1, () -> { ok("S4 被踢出後沒有隊伍", reply("S4").startsWith("0;"), reply("S4")); press("party_invite_S4"); });
-        then(20, () -> order("S4", "press party_accept"));
+        then(10, () -> order("S4", "screen"));
+        then(10, () -> order("S4", "press tab_PARTY"));
+        then(10, () -> order("S4", "press party_accept"));
         then(20, () -> { ok("重新加入", PartyPayload.current.members().size() == 4, ""); all("close"); });
         // ---- 友傷：S2 用自己的客戶端砍 S3 ----
         server(10, h -> {

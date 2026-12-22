@@ -385,8 +385,8 @@ public final class PartyService extends SavedData {
                 boolean close = p != null && p.isAlive() && p.level() == player.level()
                         && p.distanceToSqr(player) <= s.partyRange() * s.partyRange();
                 if (close && p != player) near++;
-                list.add(new PartyPayload.Member(e.getValue().name, p == null ? 0 : RpgService.data(p).getLevel(),
-                        p == null ? 0F : p.getHealth() / p.getMaxHealth(), (float) e.getValue().damage, (float) e.getValue().heal,
+                list.add(new PartyPayload.Member(e.getKey(), e.getValue().name, p == null ? "NONE" : RpgService.data(p).getPlayerClass(),
+                        p == null ? 0 : RpgService.data(p).getLevel(), p == null ? 0F : p.getHealth() / p.getMaxHealth(), p == null ? 0F : p.getMaxHealth(), (float) e.getValue().damage, (float) e.getValue().heal,
                         p == null ? PartyPayload.OFFLINE : close ? PartyPayload.NEAR : PartyPayload.FAR));
             }
         }

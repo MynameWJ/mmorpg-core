@@ -19,7 +19,8 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 @EventBusSubscriber(modid = MmorpgCore.MODID)
 public final class RecipeTest {
     /** 測試伺服器規定至少要登記一個測試才肯啟動；真正的檢查在 started。 */
-    @net.minecraft.gametest.framework.GameTest(template = "none")
+    @net.neoforged.neoforge.gametest.PrefixGameTestTemplate(false)
+    @net.minecraft.gametest.framework.GameTest(templateNamespace = "minecraft", template = "igloo/top")
     public static void none(net.minecraft.gametest.framework.GameTestHelper h) { h.succeed(); }
 
     private static final String A = "amethyst_shard", D = "diamond", P = "paper";

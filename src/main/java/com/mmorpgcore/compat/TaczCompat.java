@@ -98,6 +98,17 @@ final class TaczCompat {
         return TimelessAPI.getAllCommonGunIndex().stream().map(Map.Entry::getKey).sorted().toList();
     }
 
+    static void refill(net.minecraft.server.level.ServerPlayer player, double share) {
+        ItemStack stack = player.getMainHandItem();
+        var gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack);
+        if (gun == null) return;
+        CommonGunIndex index = TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).orElse(null);
+        if (index == null) return;
+        int max = com.tacz.guns.util.AttachmentDataUtils.getAmmoCountWithAttachment(stack, index.getGunData());
+        int now = gun.getCurrentAmmoCount(stack);
+        if (now < max) gun.setCurrentAmmoCount(stack, Math.min(max, now + Math.max(1, (int) Math.round(max * share))));
+    }
+
     static ItemStack ammo(GunCompat.Gun gun) {
         return AmmoItemBuilder.create().setId(gun.ammo()).setCount(1).build();
     }

@@ -22,17 +22,24 @@ public final class RpgRules {
     public static final String MAGE = "MAGE";
     public static final String ARCHER = "ARCHER";
     public static final String GUNNER = "GUNNER";
+    public static final String ASSASSIN = "ASSASSIN";
+    public static final String GUARDIAN = "GUARDIAN";
+    public static final String PRIEST = "PRIEST";
+    // 副職代碼
     public static final String CHEF = "CHEF";
     public static final String MINER = "MINER";
     public static final String FARMER = "FARMER";
-    /** 所有職業代碼。法師、弓箭手、神槍手依安裝的模組開放，實際可選的清單請用 RpgSetting.activeClasses()。 */
-    public static final List<String> CLASSES = List.of(WARRIOR, MAGE, ARCHER, GUNNER, CHEF, MINER, FARMER);
+    public static final String FISHER = "FISHER";
+    /** 所有主職。法師、神槍手要裝對應模組才開放，實際可選的清單請用 RpgSetting.activeClasses()。 */
+    public static final List<String> CLASSES = List.of(WARRIOR, ASSASSIN, GUARDIAN, ARCHER, MAGE, GUNNER, PRIEST);
+    /** 所有副職：四個都能練，選一個專精。 */
+    public static final List<String> JOBS = List.of(CHEF, MINER, FARMER, FISHER);
 
-    // 依模組開放的屬性：法師 = 智力，弓箭手 / 神槍手 = 靈巧
+    // 智力要裝魔法模組才有；靈巧永遠開放
     public static final String INT = "INT";
     public static final String DEX = "DEX";
 
-    // 熟練度代碼 (順序與 setting.toml 的預設值順序一致)
+    // 熟練度代碼 (順序與 setting.toml 的預設值順序一致)。生活熟練度 2.0 起改成副職等級，只留給舊存檔轉換
     public static final String MELEE = "MELEE";
     public static final String RANGED = "RANGED";
     public static final String MAGIC = "MAGIC";
@@ -61,4 +68,5 @@ public final class RpgRules {
 
     public static boolean isValidRace(String s) { return RACES.contains(s); }
     public static boolean isValidClass(String s) { return CLASSES.contains(s); }
+    public static boolean isValidJob(String s) { return JOBS.contains(s); }
 }

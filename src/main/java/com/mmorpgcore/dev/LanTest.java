@@ -333,7 +333,7 @@ final class LanTest {
         });
         on("respawned", () -> both((h, g) -> {
             ok("客人死亡重生後等級與血量正確", g.isAlive() && RpgService.data(g).getLevel() == 20 && Math.abs(g.getMaxHealth() - health) < 0.01 && Math.abs(g.getHealth() - health) < 0.01,
-                    "Lv." + RpgService.data(g).getLevel() + " HP " + g.getHealth() + "/" + health);
+                    "Lv." + RpgService.data(g).getLevel() + " HP " + g.getHealth() + "/" + g.getMaxHealth() + "，死前上限 " + health);
             g.setInvulnerable(true);
             AutoTest.cmd(h, "execute in minecraft:the_nether run tp Guest 0 130 0");
         }));
@@ -422,8 +422,15 @@ final class LanTest {
             AutoTest.mc().setScreen(new RpgStatusScreen());
             sig("joined", "");
         });
+        // 2.0：種族 → 主職 → 副職
         AutoTest.when(() -> status("ELF"), () -> { });
-        AutoTest.when(() -> status("GUNNER"), () -> { });
+        AutoTest.step(8, () -> { });
+        AutoTest.when(() -> status("confirm"), () -> { });
+        AutoTest.when(() -> me().getRace().equals("ELF") && status("GUNNER"), () -> { });
+        AutoTest.step(8, () -> { });
+        AutoTest.when(() -> status("confirm"), () -> { });
+        AutoTest.when(() -> me().getPlayerClass().equals("GUNNER") && status("CHEF"), () -> { });
+        AutoTest.step(8, () -> { });
         AutoTest.when(() -> status("confirm"), () -> { });
         AutoTest.await(() -> me().hasIdentity(), 200, () -> {
             ok("客人用介面創角", me().hasIdentity(), me().getRace() + "/" + me().getPlayerClass());

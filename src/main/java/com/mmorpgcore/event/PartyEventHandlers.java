@@ -36,6 +36,15 @@ public final class PartyEventHandlers {
     @SubscribeEvent
     public static void onStop(ServerStoppedEvent event) { BossBoard.clear(); }
 
+    /** 按 Tab 的玩家列表前面加上等級。 */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onTabName(PlayerEvent.TabListNameFormat event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !com.mmorpgcore.config.RpgSetting.get().tabLevel()) return;
+        var name = event.getDisplayName() != null ? event.getDisplayName()
+                : net.minecraft.world.scores.PlayerTeam.formatNameForTeam(p.getTeam(), p.getName());
+        event.setDisplayName(net.minecraft.network.chat.Component.literal("§6Lv." + RpgService.data(p).getLevel() + "§r ").append(name));
+    }
+
     /** 友傷關閉時隊友 (和他的女僕、寵物) 打不到彼此：近戰、箭、子彈、法術、爆炸都算。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onTeamHit(LivingIncomingDamageEvent event) {

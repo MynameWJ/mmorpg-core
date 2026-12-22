@@ -73,7 +73,7 @@ final class DummyTest {
             bare = same;
             AutoTest.check("假人高 10 級，傷害被壓制 15%", Math.abs(high / same - 0.85) < 0.005, String.format(Locale.ROOT, "%.2f → %.2f", same, high));
             dummy.invulnerableTime = 0;
-            dummy.hurt(p.damageSources().playerAttack(p), 100000);
+            dummy.hurt(p.damageSources().playerAttack(p), 5000);
             dummy.hurt(p.damageSources().explosion(null, p), 500);
             dummy.knockback(5, 1, 1);
             AutoTest.check("打不死、打不動", dummy.isAlive() && dummy.getHealth() == dummy.getMaxHealth() && dummy.position().equals(was), "血 " + dummy.getHealth());
@@ -214,7 +214,7 @@ final class DummyTest {
             boss(p, mate, 0.96);
             AutoTest.check("組隊打 96% 跳整隊我來扛", has(p, "boss_carry") && !has(mate, "boss_carry") && has(mate, "boss_cheer"), "");
             var z = AutoTest.spawn(p, net.minecraft.world.entity.EntityType.ZOMBIE, RpgService.data(p).getLevel() + 12);
-            z.hurt(p.damageSources().playerAttack(p), 100000);
+            z.hurt(p.damageSources().playerAttack(p), 5000);
             AutoTest.check("越級打倒怪物與一擊 100 傷害", has(p, "underdog") && !has(p, "giant_slayer") && has(p, "big_hit"), "");
             PartyService.disband(p);
             p.server.getPlayerList().remove(mate);

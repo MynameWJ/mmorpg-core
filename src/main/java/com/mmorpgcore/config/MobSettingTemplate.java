@@ -32,8 +32,8 @@ public final class MobSettingTemplate {
         t.entry("enabled", "true").blank();
         t.comment("怪物最低等級 (沒有玩家在附近、又離重生點很近時的初始等級)");
         t.entry("min_level", "1").blank();
-        t.comment("怪物最高等級");
-        t.entry("max_level", "60").blank();
+        t.comment("怪物最高等級。0 = 跟著玩家的等級上限 (setting.toml 的 [leveling] max_level)");
+        t.entry("max_level", "0").blank();
         t.comment("是否在怪物頭頂顯示 [Lv.XX] 名稱");
         t.entry("show_level_name", "true").blank();
         t.comment("非敵對生物 (例如鐵魔像、狼) 被擊殺時是否給經驗。false = 只有敵對怪物給經驗，避免殺友善生物刷經驗");

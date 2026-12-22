@@ -16,7 +16,7 @@ public final class ConfigManager {
     public static final String DIR_NAME = "mmorpg";
 
     /** 平衡數值的版本；提高後，舊設定檔會自動備份並換成新數值。 */
-    public static final int BALANCE_VERSION = 4;
+    public static final int BALANCE_VERSION = 5;
 
     private static volatile RpgMobSetting mob;
     private static volatile String settingText = "";
@@ -45,9 +45,11 @@ public final class ConfigManager {
     private static void loadSetting() throws IOException {
         Path path = dir().resolve("setting.toml");
         ConfigTemplate template = SettingTemplate.build();
-        ConfigFile existing = upgrade(path, ConfigFile.readFile(path), "class_mode");
-        if (!Files.exists(path) || !template.covers(existing)) {
-            for (String old : new String[]{"reference_dps", "quality_min", "quality_max"}) existing.remove("gun", old); // 1.5.0 起改用各類型的標準與軟上下限
+        ConfigFile file = ConfigFile.readFile(path);
+        boolean old = outdated(file); // 升級過一定要寫回，不然下次開機又升級一次
+        ConfigFile existing = upgrade(path, file, "class_mode");
+        if (!Files.exists(path) || old || !template.covers(existing)) {
+            for (String key : new String[]{"reference_dps", "quality_min", "quality_max"}) existing.remove("gun", key); // 1.5.0 起改用各類型的標準與軟上下限
             Files.writeString(path, template.render(existing), StandardCharsets.UTF_8);
             LOGGER.info("[MMORPG Core] 已產生 / 更新設定檔: {}", path);
             existing = ConfigFile.readFile(path);
@@ -63,11 +65,13 @@ public final class ConfigManager {
         settingText = merged.serialize();
     }
 
+    private static boolean outdated(ConfigFile file) { return file.getInt("general", "balance_version", 1) < BALANCE_VERSION; }
+
     /** 舊版平衡的設定檔：先備份，再只留下與平衡無關的選項 ([general] 的 keep 與 [mob_enabled])。 */
     private static ConfigFile upgrade(Path path, ConfigFile old, String... keep) throws IOException {
         int version = old.getInt("general", "balance_version", 1);
         if (!Files.exists(path) || version >= BALANCE_VERSION) return old;
-        if (version == 2 || version == 3) return upgradeKeeping(path, old, version);
+        if (version >= 2) return upgradeKeeping(path, old, version);
         Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v" + version + ".toml"));
         if (!Files.exists(backup)) Files.copy(path, backup);
         LOGGER.warn("[MMORPG Core] {} 已升級為新的平衡數值，舊檔備份在 {}", path.getFileName(), backup);
@@ -80,12 +84,16 @@ public final class ConfigManager {
         return kept; // 缺少的項目 (包含版本) 由呼叫端用範本補齊並寫回
     }
 
-    /** 1.5.1 / 1.5.2：只更新沒被改過的平衡數值，其他設定 (等級方式、合成表、分級…) 全部保留。 */
+    /** 1.5.1 之後：只更新沒被改過的平衡數值，其他設定 (等級方式、合成表、分級…) 全部保留。 */
     private static ConfigFile upgradeKeeping(Path path, ConfigFile file, int version) throws IOException {
         Path backup = path.resolveSibling(path.getFileName().toString().replace(".toml", ".backup-v" + version + ".toml"));
         if (!Files.exists(backup)) Files.copy(path, backup);
+        LOGGER.warn("[MMORPG Core] {} 已升級，舊檔備份在 {}", path.getFileName(), backup);
         file.put("general", "balance_version", String.valueOf(BALANCE_VERSION));
         boolean mob = path.getFileName().toString().startsWith("mob_");
+        if (mob) replace(file, "general", "max_level", 60, "0"); // 2.0：怪物上限改成跟著玩家
+        else upgradeClasses(file);
+        if (version >= 4) return file;
         if (mob) replace(file, "difficulty", "standard_health_per_level", 0.375, "0.475");
         else if (file.getStringList("level_bonus", "effects", List.of()).equals(List.of("minecraft:generic.max_health, 0.15, ADD_VALUE, 30"))) {
             file.remove("level_bonus", "effects"); // 沒改過就換成新的預設
@@ -104,6 +112,15 @@ public final class ConfigManager {
             replace(file, "tier.BOSS", "max_hit", 0.9, "0.5");
         }
         return file;
+    }
+
+    /** 2.0：職業拆成主職與副職，舊的職業區段全部換新，其他設定保留。 */
+    private static void upgradeClasses(ConfigFile file) {
+        for (String sec : List.copyOf(file.sections())) if (sec.startsWith("class.")) file.remove(sec);
+        for (String old : List.of("CHEF", "MINER", "FARMER")) file.remove("advanced.class." + old);
+        for (String old : List.of("exp_craft_life", "bonus_per_level_craft_life")) file.remove("proficiency", old);
+        List<String> ids = file.getStringList("stat_points", "stat_ids", List.of());
+        if (ids.equals(List.of("STR", "INT", "AGI", "VIT"))) file.remove("stat_points", "stat_ids"); // 沒改過就用新的順序
     }
 
     private static void replace(ConfigFile file, String section, String key, double from, String to) {
@@ -154,8 +171,10 @@ public final class ConfigManager {
     private static void loadMob() throws IOException {
         Path path = dir().resolve("mob_setting.toml");
         ConfigTemplate template = MobSettingTemplate.build();
-        ConfigFile existing = upgrade(path, ConfigFile.readFile(path), "enabled", "show_level_name", "non_hostile_gives_xp");
-        if (!Files.exists(path) || !template.covers(existing)) {
+        ConfigFile file = ConfigFile.readFile(path);
+        boolean old = outdated(file); // 升級過一定要寫回，不然下次開機又升級一次
+        ConfigFile existing = upgrade(path, file, "enabled", "show_level_name", "non_hostile_gives_xp");
+        if (!Files.exists(path) || old || !template.covers(existing)) {
             Files.writeString(path, template.render(existing), StandardCharsets.UTF_8);
             LOGGER.info("[MMORPG Core] 已產生 / 更新怪物設定檔: {}", path);
             existing = ConfigFile.readFile(path);

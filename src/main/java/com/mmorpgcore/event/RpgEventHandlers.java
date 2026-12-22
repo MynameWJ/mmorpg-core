@@ -2,6 +2,7 @@ package com.mmorpgcore.event;
 
 import com.mmorpgcore.entity.TrainingDummy;
 import com.mmorpgcore.logic.Achievements;
+import com.mmorpgcore.logic.ClassAbilities;
 import com.mmorpgcore.MmorpgCore;
 import com.mmorpgcore.compat.GunCompat;
 import com.mmorpgcore.config.ConfigManager;
@@ -105,7 +106,7 @@ public final class RpgEventHandlers {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
             ModPayloads.sendSetting(sp); // 先送設定，客戶端面板才能正確顯示
-            RpgService.migrateMode(sp);  // 魔法模組有增減時，轉換法師 / 弓箭手
+            RpgService.migrate(sp);      // 1.x 存檔升級、模組有增減時重選職業
             AttributeUpdater.reapply(sp);
             RpgSync.sync(sp);
         }
@@ -130,137 +131,6 @@ public final class RpgEventHandlers {
         }
     }
 
-    // =====================================================================
-    // 2. 飲食經驗：第一次 100%；重複吃是否給經驗、每次遞減多少，由設定檔決定
-    // =====================================================================
-    @SubscribeEvent
-    public static void onFoodFinish(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-
-        ItemStack stack = event.getItem();
-        FoodProperties food = stack.get(DataComponents.FOOD);
-        if (food == null) return;
-
-        RpgSetting s = RpgSetting.get();
-        double extraHeal = s.virtualBonus(RpgService.data(player), "food_heal"); // 廚師特色：每次都生效
-        if (extraHeal > 0.0D) player.heal((float) extraHeal);
-
-        String foodId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        PlayerRpgData data = RpgService.data(player);
-
-        int times = data.getEatCount(foodId); // 之前吃過幾次
-        double factor;
-        if (times == 0) {
-            factor = 1.0D;
-        } else if (!s.repeatFoodXp()) {
-            RpgService.actionBar(player, "§7已品嚐過的料理，無法獲得額外經驗");
-            return;
-        } else {
-            factor = Math.max(s.repeatFoodMinMultiplier(), 1.0D - s.repeatFoodDecay() * times);
-        }
-
-        data.markEaten(foodId);
-        if (factor <= 0.0D) {
-            RpgService.actionBar(player, "§7這道料理已經吃膩了，不再提供經驗");
-            RpgSync.sync(player);
-            return;
-        }
-
-        // 1.21.1：nutrition() = 飢餓值；saturation() 已是實際飽和度
-        double baseXp = s.foodXp(food.nutrition(), food.saturation()) * factor;
-        double gained = RpgService.grantXp(player, baseXp * lifeScale(player), XpSource.FOOD);
-        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
-
-        if (times == 0) {
-            RpgService.actionBar(player, String.format(
-                    "§6品嚐新料理！§f獲得 §a%.1f§f 點經驗值 §7(已解鎖美食圖鑑: %d 種)",
-                    gained, data.getEatenFoods().size()));
-        } else {
-            RpgService.actionBar(player, String.format(
-                    "§6再次品嚐 §7(第 %d 次，經驗 %.0f%%)§f 獲得 §a%.1f§f 點經驗值",
-                    times + 1, factor * 100.0D, gained));
-        }
-        RpgSync.sync(player);
-    }
-
-    // =====================================================================
-    // 3. 挖礦 / 農作物收成 (BreakEvent)
-    // =====================================================================
-    @SubscribeEvent(priority = EventPriority.LOWEST) // 等領地模組決定要不要取消
-    public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        if (!(event.getPlayer() instanceof ServerPlayer player)
-                || !RpgService.isRealPlayer(player) || player.isCreative()) return;
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
-
-        BlockState state = event.getState();
-        BlockPos pos = event.getPos();
-
-        if (RpgTags.isOre(state)) {
-            handleOre(player, level, state, pos);
-        } else if (isCropLike(state) && isMature(state)) {
-            rewardHarvest(player);
-        }
-    }
-
-    /** 生活類經驗隨玩家等級成長，讓礦工、農夫、廚師後期也升得動。 */
-    private static double lifeScale(ServerPlayer player) {
-        return 1.0D + (RpgService.data(player).getLevel() - 1) * RpgSetting.get().lifeXpPerLevel();
-    }
-
-    private static void handleOre(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
-        // 放置過的礦再挖不給經驗 (遠古遺骸不用絲綢之觸也會掉自己)
-        if (PlacedOres.remove(level, pos)) {
-            RpgService.actionBar(player, "§7放置過的礦石不提供挖礦經驗");
-            return;
-        }
-        // Anti-Silk Touch Exploit：絲綢之觸且掉落「礦石方塊本身」→ 不給經驗
-        if (silkTouchYieldsBlock(player, level, state, pos)) {
-            RpgService.actionBar(player, "§7以絲綢之觸採集的礦石不提供挖礦經驗");
-            return;
-        }
-        RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.miningXp(RpgTags.isRichOre(state)) * lifeScale(player), XpSource.MINING);
-        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
-        RpgService.actionBar(player, String.format("§b挖礦 §f+§a%.1f §fXP", gained));
-        RpgSync.sync(player);
-    }
-
-    private static boolean silkTouchYieldsBlock(ServerPlayer player, ServerLevel level, BlockState state, BlockPos pos) {
-        ItemStack tool = player.getMainHandItem();
-        Holder<Enchantment> silk = level.registryAccess()
-                .lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH);
-        if (EnchantmentHelper.getItemEnchantmentLevel(silk, tool) <= 0) return false;
-
-        Item self = state.getBlock().asItem();
-        for (ItemStack drop : Block.getDrops(state, level, pos, level.getBlockEntity(pos), player, tool)) {
-            if (drop.is(self)) return true;
-        }
-        return false;
-    }
-
-    private static void rewardHarvest(ServerPlayer player) {
-        RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.farmingXp() * lifeScale(player), XpSource.FARMING);
-        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
-        RpgService.actionBar(player, String.format("§a收成 §f+§a%.1f §fXP", gained));
-        RpgSync.sync(player);
-    }
-
-    /** 農夫特色：破壞成熟作物時，有機率讓掉落物加倍。 */
-    @SubscribeEvent
-    public static void onBlockDrops(BlockDropsEvent event) {
-        if (!(event.getBreaker() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-        if (!isCropLike(event.getState()) || !isMature(event.getState())) return;
-        double chance = RpgSetting.get().virtualBonus(RpgService.data(player), "double_harvest");
-        if (chance <= 0.0D || player.getRandom().nextDouble() >= chance) return;
-
-        for (ItemEntity drop : List.copyOf(event.getDrops())) {
-            ItemEntity extra = new ItemEntity(event.getLevel(), drop.getX(), drop.getY(), drop.getZ(), drop.getItem().copy());
-            extra.setDefaultPickUpDelay();
-            event.getDrops().add(extra);
-        }
-    }
-
     /** 拉弓速度 (弓與弩)：兩端都會執行，所以拉弓動畫也會同步變快。 */
     @SubscribeEvent
     public static void onDrawBow(LivingEntityUseItemEvent.Tick event) {
@@ -282,7 +152,7 @@ public final class RpgEventHandlers {
         return BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals(ModCompat.FARMERS_DELIGHT);
     }
 
-    private static IntegerProperty findAgeProperty(BlockState state) {
+    static IntegerProperty findAgeProperty(BlockState state) {
         for (Property<?> property : state.getProperties()) {
             if (property instanceof IntegerProperty ip && ip.getName().equals("age")) return ip;
         }
@@ -295,70 +165,6 @@ public final class RpgEventHandlers {
         IntegerProperty age = findAgeProperty(state);
         if (age == null) return false;
         return state.getValue(age) >= Collections.max(age.getPossibleValues());
-    }
-
-    // ---- 右鍵收成 (Farmer's Delight 番茄、甜莓叢等)：記錄點擊當下的成熟狀態，下一 tick 檢查是否被收成 ----
-    private record PendingHarvest(UUID playerId, ResourceKey<Level> dim, BlockPos pos, Block block,
-                                  IntegerProperty age, int ageBefore, int tick) {}
-
-    private static final List<PendingHarvest> PENDING = new ArrayList<>();
-
-    @SubscribeEvent
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (!(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
-
-        BlockPos pos = event.getPos().immutable();
-        BlockState state = level.getBlockState(pos);
-        if (!isCropLike(state) || !isMature(state)) return;
-        IntegerProperty age = findAgeProperty(state);
-        if (age == null) return;
-        if (PENDING.size() > 256) return;
-
-        for (PendingHarvest p : PENDING) {
-            if (p.playerId().equals(player.getUUID()) && p.pos().equals(pos)) return;
-        }
-        PENDING.add(new PendingHarvest(player.getUUID(), level.dimension(), pos, state.getBlock(),
-                age, state.getValue(age), player.server.getTickCount()));
-    }
-
-    @SubscribeEvent
-    public static void onServerTick(ServerTickEvent.Post event) {
-        if (PENDING.isEmpty()) return;
-        MinecraftServer server = event.getServer();
-        int currentTick = server.getTickCount();
-
-        Iterator<PendingHarvest> it = PENDING.iterator();
-        while (it.hasNext()) {
-            PendingHarvest p = it.next();
-            if (p.tick() >= currentTick) continue; // 等到下一 tick 再判斷
-            it.remove();
-
-            ServerLevel level = server.getLevel(p.dim());
-            ServerPlayer player = server.getPlayerList().getPlayer(p.playerId());
-            if (level == null || player == null) continue;
-
-            BlockState now = level.getBlockState(p.pos());
-            boolean harvested = !now.is(p.block())
-                    || (now.hasProperty(p.age()) && now.getValue(p.age()) < p.ageBefore());
-            if (harvested) rewardHarvest(player);
-        }
-    }
-
-    // =====================================================================
-    // 4. 動物繁殖 (農業經驗)
-    // =====================================================================
-    @SubscribeEvent
-    public static void onBabySpawn(BabyEntitySpawnEvent event) {
-        if (!(event.getCausedByPlayer() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-        if (event.getChild() == null) return;
-
-        RpgSetting s = RpgSetting.get();
-        double gained = RpgService.grantXp(player, s.breedingXp() * lifeScale(player), XpSource.FARMING);
-        RpgService.addProficiency(player, RpgRules.CRAFT_LIFE, s.profExpPerHit(RpgRules.CRAFT_LIFE));
-        RpgService.actionBar(player, String.format("§a畜牧 §f+§a%.1f §fXP", gained));
-        RpgSync.sync(player);
     }
 
     // =====================================================================
@@ -480,29 +286,39 @@ public final class RpgEventHandlers {
         }
         if (event.getEntity() instanceof ServerPlayer target) {
             limitMobHit(event, target, RpgService.data(target).getLevel());
+            event.setNewDamage((float) ClassAbilities.defend(target, source, event.getNewDamage()));
         } else if (MaidService.data(event.getEntity()) != null) {
             limitMobHit(event, event.getEntity(), MaidService.data(event.getEntity()).getLevel());
         }
         if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
-        if (event.getEntity() == player) return; // 不放大自傷
+        if (event.getEntity() == player || ClassAbilities.reflecting()) return; // 不放大自傷與盾牌反彈
 
         RpgSetting s = RpgSetting.get();
         PlayerRpgData data = RpgService.data(player);
         double multiplier = 1.0D;
+        boolean sureCrit = false;
         GunCompat.Gun gun = GunCompat.fromSource(source, player);
         DamageKind kind = gun != null ? DamageKind.GUN : classify(source, player);
 
         switch (kind) {
             case MAGIC -> multiplier = (1.0D + s.virtualBonus(data, "magic_damage")
                     + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC))
-                    * s.magicMultiplier(data.getPlayerClass());
-            case MELEE -> multiplier = 1.0D + s.virtualBonus(data, "melee_damage")
-                    + data.getProficiencyLevel(RpgRules.MELEE) * s.profBonusPerLevel(RpgRules.MELEE);
-            case RANGED -> multiplier = 1.0D + s.virtualBonus(data, "ranged_damage")
-                    + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED);
+                    * (1.0D + s.virtualBonus(data, "class_magic")) * ClassAbilities.spread(player, event.getEntity());
+            case MELEE -> {
+                ClassAbilities.Strike strike = ClassAbilities.melee(player, data, event.getEntity());
+                sureCrit = strike.crit();
+                multiplier = (1.0D + s.virtualBonus(data, "melee_damage")
+                        + data.getProficiencyLevel(RpgRules.MELEE) * s.profBonusPerLevel(RpgRules.MELEE))
+                        * (1.0D + s.virtualBonus(data, "class_melee")) * strike.multiplier();
+            }
+            case RANGED -> multiplier = (1.0D + s.virtualBonus(data, "ranged_damage")
+                    + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED))
+                    * (1.0D + s.virtualBonus(data, "class_ranged")) * ClassAbilities.distance(data, player, event.getEntity());
             case GUN -> multiplier = gunMultiplier(s, data, gun);
             case NONE -> { }
         }
+
+        if (kind != DamageKind.GUN) multiplier *= Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt")); // 守護者、牧師的代價
 
         // 武器超過等級時打折 (槍械已在上面換算過)
         if (kind != DamageKind.GUN && kind != DamageKind.MAGIC) {
@@ -517,12 +333,14 @@ public final class RpgEventHandlers {
 
         // 內建暴擊：只有沒安裝 Apothic Attributes 時才由本模組處理，基礎值與它相同 (5% 機率、1.5 倍)
         if (kind != DamageKind.NONE && !ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES)
-                && player.getRandom().nextDouble() < 0.05D + s.bonus(data, ModCompat.CRIT_CHANCE)) {
+                && (sureCrit || player.getRandom().nextDouble() < 0.05D + s.bonus(data, ModCompat.CRIT_CHANCE))) {
             multiplier *= 1.5D + s.bonus(data, ModCompat.CRIT_DAMAGE);
             player.crit(event.getEntity());
             player.level().playSound(null, event.getEntity().blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT,
                     SoundSource.PLAYERS, 1.0F, 1.0F);
         }
+
+        if (sureCrit && ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES)) multiplier *= 1.5D; // 有 Apothic 時暴擊由它處理，這裡補上必暴
 
         // 等級壓制：怪物等級比「這位玩家」高時，玩家打牠的傷害降低 (隊友依各自的等級計算)
         if (victimData != null) {
@@ -539,7 +357,8 @@ public final class RpgEventHandlers {
     private static double gunMultiplier(RpgSetting s, PlayerRpgData data, GunCompat.Gun gun) {
         return s.gunFactor(data.getLevel(), gun)
                 * Math.max(0.0D, 1.0D + s.virtualBonus(data, "ranged_damage") + s.virtualBonus(data, "gun_damage")
-                + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED));
+                + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED))
+                * (1.0D + s.virtualBonus(data, "class_gun")) * Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt"));
     }
 
     /** 子彈命中：熟練度依傷害換算 (連射不會刷得特別快)，並有機率回收彈藥。回傳熟練度是否升級。 */
@@ -649,7 +468,8 @@ public final class RpgEventHandlers {
         }
         if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
         if (event.getEntity() == player) return;
-        Achievements.hit(player, event.getNewDamage());
+        if (event.getOriginalDamage() < 10000F) Achievements.hit(player, event.getNewDamage()); // 有些 Boss 用超大傷害演出死亡
+        if (ClassAbilities.reflecting()) return;
 
         RpgSetting s = RpgSetting.get();
         GunCompat.Gun gun = GunCompat.fromSource(source, player);

@@ -2,6 +2,6 @@
   "required": true,
   "package": "com.mmorpgcore.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["EntityMixin", "LivingEntityMixin", "ServerPlayerMixin"],
+  "mixins": ["EntityMixin", "FishingHookMixin", "LivingAccessor", "LivingEntityMixin", "ServerPlayerMixin"],
   "injectors": { "defaultRequire": 1 }
 }

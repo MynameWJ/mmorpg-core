@@ -29,9 +29,23 @@ public class PlayerRpgData {
             Codec.STRING.listOf().optionalFieldOf("eaten", List.of()).forGetter(d -> List.copyOf(d.eatCounts.keySet())),
             Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("prof", Map.of()).forGetter(d -> d.proficiencies),
             Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("boosts", Map.of()).forGetter(d -> d.boosts),
-            Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("eat_counts", Map.of()).forGetter(d -> d.eatCounts)
+            Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("eat_counts", Map.of()).forGetter(d -> d.eatCounts),
+            // 2.0：資料版本 (沒有這一欄 = 1.x 存檔)、副職專精、各副職累計經驗、當天吃過的料理
+            Codec.INT.optionalFieldOf("version", 1).forGetter(PlayerRpgData::getVersion),
+            Codec.STRING.optionalFieldOf("focus", RpgRules.NONE).forGetter(PlayerRpgData::getFocus),
+            Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("life", Map.of()).forGetter(d -> d.lifeXp),
+            Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("dishes_today", Map.of()).forGetter(d -> d.dishesToday),
+            Codec.LONG.optionalFieldOf("dish_day", 0L).forGetter(d -> d.dishDay)
     ).apply(inst, PlayerRpgData::new));
 
+    /** 目前的資料版本。 */
+    public static final int VERSION = 2;
+
+    private int version = VERSION;
+    private String focus = RpgRules.NONE;
+    private final Map<String, Double> lifeXp = new HashMap<>();
+    private final Map<String, Integer> dishesToday = new HashMap<>();
+    private long dishDay;
     private int level = 1;
     private double xp = 0.0D;
     private int statusPoints = 0;
@@ -51,7 +65,13 @@ public class PlayerRpgData {
 
     public PlayerRpgData(int level, double xp, int statusPoints, String race, String playerClass,
                          Map<String, Integer> stats, List<String> eaten, Map<String, Double> prof,
-                         Map<String, Integer> boosts, Map<String, Integer> eatCounts) {
+                         Map<String, Integer> boosts, Map<String, Integer> eatCounts,
+                         int version, String focus, Map<String, Double> lifeXp, Map<String, Integer> dishesToday, long dishDay) {
+        this.version = version;
+        this.focus = focus;
+        this.lifeXp.putAll(lifeXp);
+        this.dishesToday.putAll(dishesToday);
+        this.dishDay = dishDay;
         this.level = Math.max(1, level); // 上限由 RpgService 依設定檔控制，這裡不夾制 (客戶端解碼時設定可能尚未同步)
         this.xp = Math.max(0.0D, xp);
         this.statusPoints = Math.max(0, statusPoints);
@@ -81,8 +101,30 @@ public class PlayerRpgData {
     public void setPlayerClass(String playerClass) { this.playerClass = playerClass; }
 
     public boolean hasIdentity() {
-        return !RpgRules.NONE.equals(race) && !RpgRules.NONE.equals(playerClass);
+        return !RpgRules.NONE.equals(race) && !RpgRules.NONE.equals(playerClass) && !RpgRules.NONE.equals(focus);
     }
+
+    // ---------------- 版本與副職 ----------------
+    public int getVersion() { return version; }
+    public void setVersion(int version) { this.version = version; }
+
+    public String getFocus() { return focus; }
+    public void setFocus(String focus) { this.focus = focus; }
+
+    public double getLifeXp(String job) { return lifeXp.getOrDefault(job, 0.0D); }
+    public void setLifeXp(String job, double xp) { lifeXp.put(job, Math.max(0.0D, xp)); }
+
+    /** 今天第幾次吃這道料理 (從 0 開始)，並記錄一次。換日就重算。 */
+    public int countDish(String foodId, long day) {
+        if (day != dishDay) {
+            dishesToday.clear();
+            dishDay = day;
+        }
+        return dishesToday.merge(foodId, 1, Integer::sum) - 1;
+    }
+
+    /** 今天已經吃過這道料理幾次。 */
+    public int dishesToday(String foodId, long day) { return day == dishDay ? dishesToday.getOrDefault(foodId, 0) : 0; }
 
     // ---------------- 配點 ----------------
     public int getStat(String key) { return stats.getOrDefault(key, 0); }
@@ -163,13 +205,14 @@ public class PlayerRpgData {
     /** 發送網路封包前的快照，避免網路執行緒編碼時與主執行緒修改衝突。 */
     public PlayerRpgData copy() {
         return new PlayerRpgData(level, xp, statusPoints, race, playerClass,
-                stats, List.of(), proficiencies, boosts, eatCounts);
+                stats, List.of(), proficiencies, boosts, eatCounts, version, focus, lifeXp, dishesToday, dishDay);
     }
 
-    /** /mmorpg reset：重置種族、職業、配點(退還點數)與美食圖鑑；保留等級、經驗、熟練度與加倍券。 */
+    /** /mmorpg reset：重置種族、主職、副職專精、配點(退還點數)與美食圖鑑；保留等級、經驗、熟練度、副職經驗與加倍券。 */
     public void resetIdentity() {
         race = RpgRules.NONE;
         playerClass = RpgRules.NONE;
+        focus = RpgRules.NONE;
         resetStats();
         statusPoints = RpgSetting.get().totalPointsForLevel(level);
         eatCounts.clear();

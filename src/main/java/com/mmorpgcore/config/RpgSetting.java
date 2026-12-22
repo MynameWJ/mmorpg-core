@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 
 /** setting.toml 解析後的設定 (唯讀)。伺服器與客戶端各有一份；客戶端登入時會被伺服器的設定覆蓋。 */
@@ -26,18 +27,46 @@ public final class RpgSetting {
 
     public record RaceDef(String id, String displayName, List<Effect> effects) {}
 
-    public record ClassDef(String id, String displayName, double xpCombat, double xpFood, double xpMining,
-                           double xpFarming, double magicMultiplier, int customMaxLevel, double[] customXpTable,
-                           List<Effect> effects) {
-        public double multiplier(RpgRules.XpSource source) {
-            return switch (source) {
-                case COMBAT -> xpCombat;
-                case FOOD -> xpFood;
-                case MINING -> xpMining;
-                case FARMING -> xpFarming;
-            };
+    /**
+     * 一組會隨等級解鎖的能力。always = 一直都有；perLevel = 每級累加；steps = 到達等級後解鎖。
+     * 同一種能力升級時取代，不相加。
+     */
+    public record Abilities(List<Effect> always, List<Effect> perLevel, TreeMap<Integer, List<Effect>> steps,
+                            Map<Integer, List<Effect>> cache) {
+        public List<Effect> at(int level) {
+            return cache.computeIfAbsent(level, lv -> {
+                List<Effect> out = new ArrayList<>(always);
+                for (Effect e : perLevel) out.add(new Effect(e.attributeId(), e.totalFor(lv), e.op(), Double.NaN));
+                Map<String, Effect> best = new LinkedHashMap<>();
+                steps.headMap(lv, true).values().forEach(list -> list.forEach(e -> best.put(e.attributeId() + e.op(), e)));
+                out.addAll(best.values());
+                return List.copyOf(out);
+            });
+        }
+
+        private static Abilities parse(ConfigFile f, String sec) {
+            TreeMap<Integer, List<Effect>> steps = new TreeMap<>();
+            for (String key : f.section(sec).keySet()) {
+                if (!key.startsWith("lv_")) continue;
+                try {
+                    int lv = Integer.parseInt(key.substring(3));
+                    steps.put(lv, Effect.parseList(f.getStringList(sec, key, List.of()), "[" + sec + "] " + key));
+                } catch (NumberFormatException e) {
+                    LOGGER.warn("[MMORPG Core] [{}] {} 不是有效的等級，已略過", sec, key);
+                }
+            }
+            return new Abilities(Effect.parseList(f.getStringList(sec, "effects", List.of()), "[" + sec + "]"),
+                    Effect.parseList(f.getStringList(sec, "per_level", List.of()), "[" + sec + "] per_level"), steps,
+                    new java.util.concurrent.ConcurrentHashMap<>());
         }
     }
+
+    /** 主職。startStats = 開局送的屬性點，不能拿去改配。 */
+    public record ClassDef(String id, String displayName, double xpCombat, int customMaxLevel, double[] customXpTable,
+                           Map<String, Integer> startStats, Abilities abilities) {}
+
+    /** 副職。 */
+    public record JobDef(String id, String displayName, Abilities abilities) {}
 
     // ------------------------------------------------------------------ 全域實例
     private static volatile RpgSetting current;
@@ -71,6 +100,58 @@ public final class RpgSetting {
     private final Map<String, RaceDef> races = new HashMap<>();
     private final Map<String, ClassDef> classes = new HashMap<>();
     private boolean classCustomEnabled;
+    private final Map<String, JobDef> jobs = new LinkedHashMap<>();
+    private double damageSoft, damageSoftRate;
+    private final Map<String, Double> ability = new HashMap<>();
+    private int jobFocusMax, jobOtherMax;
+    private double[] jobThresholds;
+    private final Map<String, Double> lifeValues = new HashMap<>();
+    private Expr dishExpr;
+    private List<String> dishExtra = List.of(), dishExclude = List.of();
+    private boolean tabLevel;
+
+    /** 會被「單一屬性超過 100 點減半」影響的效果。 */
+    private static final Set<String> SOFT_EFFECTS = Set.of("mmorpgcore:melee_damage", "mmorpgcore:ranged_damage", "mmorpgcore:magic_damage", "mmorpgcore:gun_damage");
+
+    /** 職業能力的細節數值：名稱、預設值、說明 (設定檔與管理介面共用)。 */
+    public record Knob(String key, double value, String label, String doc) {}
+    public static final List<Knob> ABILITY = List.of(
+            new Knob("combo_step", 0.02, "戰士連打每下增加", "戰士：連打同一隻，每一下增加多少傷害 (0.02 = 2%)，累積到能力表寫的上限"),
+            new Knob("combo_seconds", 6, "戰士連打間隔 (秒)", "戰士：幾秒內沒再打到同一隻就重算"),
+            new Knob("sneak_memory", 10, "刺客重新偷襲 (秒)", "刺客：怪物沒有目標時，隔幾秒沒打牠才又算偷襲"),
+            new Knob("distance_start", 6, "弓箭手加成起點 (格)", "弓箭手：離目標幾格開始越遠越痛"),
+            new Knob("distance_full", 24, "弓箭手加成全滿 (格)", "弓箭手：離目標幾格時加成達到上限"),
+            new Knob("spread_targets", 4, "範圍法術全傷目標數", "範圍法術：同一波最多幾隻吃到完整傷害，超過的打折，避免一招清光整群"),
+            new Knob("spread_rate", 0.5, "超過目標數的傷害", "範圍法術：超過上面數量的目標，受到幾成傷害 (1 = 不打折)"),
+            new Knob("guard_range", 8, "守護者扛傷距離 (格)", "守護者：隊友要在幾格內才會幫忙扛"),
+            new Knob("guard_hit_cap", 0.10, "守護者每下最多扛", "守護者：每一下最多扛自己等級標準血量的多少，超過的留給隊友"),
+            new Knob("guard_second_cap", 0.20, "守護者每秒最多扛", "守護者：每秒合計最多扛標準血量的多少 (範圍技打到很多隊友時共用)"),
+            new Knob("guard_stop", 0.30, "守護者停扛血量", "守護者：自己的血量低於多少就不再幫忙扛"),
+            new Knob("reflect_cap", 0.05, "守護者反彈每下上限", "守護者：盾牌反彈一下最多標準血量的多少；同一隻怪每秒最多一次，只算近戰。0 = 關閉反彈"),
+            new Knob("heal_seconds", 2, "牧師補血間隔 (秒)", "牧師：每幾秒補一次，跟攻擊速度無關"),
+            new Knob("heal_self", 0.5, "牧師補自己的效果", "牧師：沒有隊友要補時補自己，效果是補隊友的多少"),
+            new Knob("combat_seconds", 8, "戰鬥狀態維持 (秒)", "多久沒打怪、沒被打就算離開戰鬥 (牧師只在戰鬥中補血)"),
+            new Knob("near_death_at", 0.20, "瀕死血量", "牧師：隊友血量低於多少算瀕死"),
+            new Knob("near_death_seconds", 60, "瀕死急救冷卻 (秒)", "牧師：同一個隊友隔多久才能再急救一次"),
+            new Knob("serve_range", 8, "廚師上菜距離 (格)", "廚師：上菜時幾格內的隊友會吃到"),
+            new Knob("serve_seconds", 30, "廚師上菜冷卻 (秒)", "廚師：隔多久才能再上一次菜"),
+            new Knob("dish_heal_seconds", 30, "料理回血冷卻 (秒)", "同一個人隔多久才能再得到一次料理回血"),
+            new Knob("dish_full", 20, "最好的料理 (飽食總和)", "飢餓值 + 飽和度達到多少算最好的料理"),
+            new Knob("dish_min", 0.6, "小點心的效果", "最小的點心有最好料理的幾成效果"),
+            new Knob("sense_seconds", 3, "礦工感應時間 (秒)", "礦工：礦脈亮幾秒"));
+
+    /** 副職經驗來源。1 點大約等於花 1 秒，四個副職練滿的時間才會差不多。 */
+    public static final List<Knob> LIFE = List.of(
+            new Knob("ore_xp", 5, "挖一般礦", "礦工：挖到一般礦石的經驗"),
+            new Knob("rich_ore_xp", 7.5, "挖深層礦、石英、遺骸", "礦工：深板岩礦、下界石英、遠古遺骸的經驗"),
+            new Knob("crop_xp", 1, "收一株作物", "農夫：收成一株成熟作物的經驗"),
+            new Knob("breed_xp", 8, "繁殖一次", "農夫：繁殖一次動物的經驗"),
+            new Knob("fish_xp", 15, "釣到一次", "漁夫：釣到一次的經驗"),
+            new Knob("fish_spot_free", 20, "同地點前幾條全額", "漁夫：同一個地方釣到第幾條之後，經驗開始變少"),
+            new Knob("fish_spot_min", 0.25, "同地點最低經驗", "漁夫：同一個地方一直釣，經驗最低剩多少"),
+            new Knob("dish_first", 3, "第一次吃的倍率", "廚師：第一次嘗到新料理的經驗倍率"),
+            new Knob("dish_daily_decay", 0.25, "同一道每天遞減", "廚師：同一道料理當天每多吃一次，經驗少多少 (隔天重置)"),
+            new Knob("serve_share", 0.5, "上菜每位隊友加成", "廚師：上菜時每多一位隊友吃到，經驗多多少"));
 
     private boolean repeatFoodXp;
     private double repeatFoodDecay;
@@ -148,16 +229,15 @@ public final class RpgSetting {
     /** 開放法師 + 智力。 */
     public boolean magicMode() { return magicMode; }
 
-    /** 開放神槍手 + 靈巧。兩種模式都沒有時，開放弓箭手 + 靈巧。 */
+    /** 開放神槍手。 */
     public boolean gunMode() { return gunMode; }
 
     public String modeName() {
-        return magicMode && gunMode ? "法師 + 神槍手" : magicMode ? "法師" : gunMode ? "神槍手" : "弓箭手";
+        return magicMode && gunMode ? "基本 5 職 + 法師 + 神槍手" : magicMode ? "基本 5 職 + 法師" : gunMode ? "基本 5 職 + 神槍手" : "基本 5 職";
     }
 
     public boolean isActiveClass(String id) {
         if (RpgRules.MAGE.equals(id)) return magicMode;
-        if (RpgRules.ARCHER.equals(id)) return !magicMode && !gunMode;
         if (RpgRules.GUNNER.equals(id)) return gunMode;
         return RpgRules.isValidClass(id);
     }
@@ -169,7 +249,7 @@ public final class RpgSetting {
 
     /** 目前有用的熟練度 (沒有魔法模組時隱藏魔法熟練度)。 */
     public List<String> activeProfs() {
-        return RpgRules.PROFS.stream().filter(p -> magicMode || !RpgRules.MAGIC.equals(p)).toList();
+        return RpgRules.PROFS.stream().filter(p -> !RpgRules.CRAFT_LIFE.equals(p) && (magicMode || !RpgRules.MAGIC.equals(p))).toList();
     }
 
     // ------------------------------------------------------------------ 解析
@@ -216,13 +296,17 @@ public final class RpgSetting {
         for (String raw : f.getStringList("stat_points", "stat_ids", List.of("STR", "INT", "AGI", "VIT"))) {
             String id = raw.trim().toUpperCase(Locale.ROOT);
             if (id.equals(RpgRules.INT) || id.equals(RpgRules.DEX)) {
-                // 智力與靈巧共用同一格：依模式自動替換或同時出現，舊設定檔不用改
+                // 舊設定檔只寫其中一個，兩個一起處理；智力要有魔法模組才出現
+                s.addStat(f, RpgRules.DEX);
                 if (s.magicMode) s.addStat(f, RpgRules.INT);
-                if (s.gunMode || !s.magicMode) s.addStat(f, RpgRules.DEX);
             } else {
                 s.addStat(f, id);
             }
         }
+
+        s.damageSoft = Math.max(0.0, f.getDouble("stat_points", "damage_soft", 100.0));
+        s.damageSoftRate = Math.max(0.0, Math.min(1.0, f.getDouble("stat_points", "damage_soft_rate", 0.5)));
+        s.tabLevel = f.getBool("display", "tab_level", true);
 
         s.partyEnabled = f.getBool("party", "enabled", true);
         s.partyFriendlyFire = f.getBool("party", "friendly_fire", false);
@@ -251,12 +335,28 @@ public final class RpgSetting {
             int cMax = Math.max(1, Math.min(s.maxLevel, f.getInt(adv, "max_level", s.maxLevel)));
             Expr cExpr = expr(f, adv, "xp_formula", DEFAULT_XP, LEVEL_VARS);
             s.classes.put(id, new ClassDef(id, f.getString(sec, "display_name", id),
-                    f.getDouble(sec, "xp_combat", 1.0), f.getDouble(sec, "xp_food", 1.0),
-                    f.getDouble(sec, "xp_mining", 1.0), f.getDouble(sec, "xp_farming", 1.0),
-                    f.getDouble(sec, "magic_damage_multiplier", 1.0),
-                    cMax, table(cExpr, cMax, s.maxLevel),
-                    Effect.parseList(f.getStringList(sec, "effects", List.of()), "[" + sec + "]")));
+                    f.getDouble(sec, "xp_combat", 1.0), cMax, table(cExpr, cMax, s.maxLevel),
+                    startStats(f.getStringList(sec, "start_stats", List.of()), sec), Abilities.parse(f, sec)));
         }
+        for (Knob k : ABILITY) s.ability.put(k.key(), Math.max(0.0, f.getDouble("ability", k.key(), k.value())));
+
+        // ---- 副職 ----
+        for (String id : RpgRules.JOBS) {
+            String sec = "job." + id;
+            s.jobs.put(id, new JobDef(id, f.getString(sec, "display_name", id), Abilities.parse(f, sec)));
+        }
+        s.jobFocusMax = Math.max(1, Math.min(LEVEL_LIMIT, f.getInt("life", "focus_max_level", 50)));
+        s.jobOtherMax = Math.max(1, Math.min(s.jobFocusMax, f.getInt("life", "other_max_level", 20)));
+        Expr jobCost = expr(f, "life", "cost_formula", "14 * level", LEVEL_VARS);
+        s.jobThresholds = new double[s.jobFocusMax + 1];
+        for (int lv = 1; lv <= s.jobFocusMax; lv++) {
+            s.jobThresholds[lv] = s.jobThresholds[lv - 1]
+                    + Math.max(1.0, jobCost.eval(Map.of("level", (double) lv, "max_level", (double) s.jobFocusMax)));
+        }
+        for (Knob k : LIFE) s.lifeValues.put(k.key(), Math.max(0.0, f.getDouble("life", k.key(), k.value())));
+        s.dishExpr = expr(f, "life", "dish_formula", "(nutrition + saturation) * 3", Set.of("nutrition", "saturation"));
+        s.dishExtra = f.getStringList("life", "extra_dishes", List.of());
+        s.dishExclude = f.getStringList("life", "exclude_dishes", List.of());
 
         // ---- 吃東西 ----
         s.repeatFoodXp = f.getBool("advanced", "repeat_food_xp", false);
@@ -338,6 +438,19 @@ public final class RpgSetting {
             s.percentAttrs.put(id, base == 0.0 ? 1.0 : base);
         }
         return s;
+    }
+
+    private static Map<String, Integer> startStats(List<String> raw, String sec) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (String r : raw) {
+            String[] p = r.split(",");
+            try {
+                out.put(p[0].trim().toUpperCase(Locale.ROOT), Math.max(0, Integer.parseInt(p[1].trim())));
+            } catch (RuntimeException e) {
+                LOGGER.warn("[MMORPG Core] [{}] start_stats 格式錯誤，應為 \"屬性, 點數\"：{}", sec, r);
+            }
+        }
+        return out;
     }
 
     private void addStat(ConfigFile f, String id) {
@@ -450,11 +563,7 @@ public final class RpgSetting {
     }
 
     public double classMultiplier(String playerClass, RpgRules.XpSource source) {
-        return classDef(playerClass).multiplier(source);
-    }
-
-    public double magicMultiplier(String playerClass) {
-        return classDef(playerClass).magicMultiplier();
+        return source == RpgRules.XpSource.COMBAT ? classDef(playerClass).xpCombat() : 1.0;
     }
 
     public boolean classCustomEnabled() {
@@ -471,10 +580,10 @@ public final class RpgSetting {
     public double bonus(PlayerRpgData data, String id) {
         double sum = 0.0;
         for (StatDef st : stats) {
-            int pts = data.getStat(st.id());
+            int pts = statPoints(data, st.id());
             if (pts <= 0) continue;
             for (Effect e : st.effects()) {
-                if (e.attributeId().equals(id)) sum += e.totalFor(pts);
+                if (e.attributeId().equals(id)) sum += e.totalFor(effective(e, pts));
             }
         }
         for (Effect e : levelEffects) {
@@ -486,11 +595,73 @@ public final class RpgSetting {
                 if (e.attributeId().equals(id)) sum += e.totalFor(1.0);
             }
         }
-        for (Effect e : classDef(data.getPlayerClass()).effects()) {
+        for (Effect e : classEffects(data)) {
             if (e.attributeId().equals(id)) sum += e.totalFor(1.0);
+        }
+        for (String job : jobs.keySet()) {
+            for (Effect e : jobEffects(data, job)) {
+                if (e.attributeId().equals(id)) sum += e.totalFor(1.0);
+            }
         }
         return sum;
     }
+
+    /** 自己配的點數 + 主職開局送的點數。 */
+    public int statPoints(PlayerRpgData data, String stat) {
+        return data.getStat(stat) + (isValidStat(stat) ? classDef(data.getPlayerClass()).startStats().getOrDefault(stat, 0) : 0);
+    }
+
+    /** 計算效果用的點數：傷害類效果超過軟上限的部分打折，其他效果照算。 */
+    public double effective(Effect e, double points) {
+        return points <= damageSoft || !SOFT_EFFECTS.contains(e.attributeId()) ? points : damageSoft + (points - damageSoft) * damageSoftRate;
+    }
+
+    public double damageSoft() { return damageSoft; }
+
+    /** 主職目前解鎖的能力。沒開放的職業 (模組被移除) 沒有加成。 */
+    public List<Effect> classEffects(PlayerRpgData data) {
+        String cls = data.getPlayerClass();
+        return RpgRules.NONE.equals(cls) || !isActiveClass(cls) ? List.of() : classDef(cls).abilities().at(data.getLevel());
+    }
+
+    public List<Effect> jobEffects(PlayerRpgData data, String job) {
+        JobDef j = jobs.get(job);
+        return j == null ? List.of() : j.abilities().at(jobLevel(data, job));
+    }
+
+    // ------------------------------------------------------------------ 能力細節與副職
+    public double ability(String key) { return ability.getOrDefault(key, 0.0); }
+    public double life(String key) { return lifeValues.getOrDefault(key, 0.0); }
+    public boolean tabLevel() { return tabLevel; }
+
+    public JobDef job(String id) { return jobs.get(id); }
+    public String jobName(String id) {
+        JobDef j = jobs.get(id);
+        return j == null ? "未選擇" : j.displayName();
+    }
+
+    public int jobCap(PlayerRpgData data, String job) { return job.equals(data.getFocus()) ? jobFocusMax : jobOtherMax; }
+    public int jobFocusMax() { return jobFocusMax; }
+    public int jobOtherMax() { return jobOtherMax; }
+
+    /** 目前有效的副職等級。不是專精時超過上限的部分先凍結。 */
+    public int jobLevel(PlayerRpgData data, String job) { return Math.min(jobCap(data, job), rawJobLevel(data.getLifeXp(job))); }
+
+    public int rawJobLevel(double xp) {
+        int lv = 0;
+        while (lv < jobFocusMax && xp >= jobThresholds[lv + 1] - 1.0E-6) lv++;
+        return lv;
+    }
+
+    /** 升到第 level 級需要的累計經驗。 */
+    public double jobThreshold(int level) { return jobThresholds[Math.max(0, Math.min(level, jobFocusMax))]; }
+
+    public double dishXp(double nutrition, double saturation) {
+        return Math.max(0.0, dishExpr.eval(Map.of("nutrition", nutrition, "saturation", saturation)));
+    }
+
+    public List<String> extraDishes() { return dishExtra; }
+    public List<String> excludeDishes() { return dishExclude; }
 
     // ------------------------------------------------------------------ 吃東西
     public boolean repeatFoodXp() { return repeatFoodXp; }

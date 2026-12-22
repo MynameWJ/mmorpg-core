@@ -79,6 +79,10 @@ final class Theme {
             case RpgRules.MAGE, RpgRules.MAGIC -> "mage";
             case RpgRules.ARCHER, RpgRules.RANGED -> "archer";
             case RpgRules.GUNNER -> "gunner";
+            case RpgRules.ASSASSIN -> "assassin";
+            case RpgRules.GUARDIAN -> "guardian";
+            case RpgRules.PRIEST -> "priest";
+            case RpgRules.FISHER -> "fisher";
             case RpgRules.CHEF -> "chef";
             case RpgRules.MINER -> "miner";
             case RpgRules.FARMER -> "farmer";

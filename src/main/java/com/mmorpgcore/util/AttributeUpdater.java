@@ -41,9 +41,17 @@ public final class AttributeUpdater {
         }
 
         // 職業特色：同樣直接套用
-        List<Effect> classEffects = setting.classDef(data.getPlayerClass()).effects();
+        List<Effect> classEffects = setting.classEffects(data);
         for (int i = 0; i < classEffects.size(); i++) {
             apply(player, classEffects.get(i), 1.0, "class/" + i);
+        }
+
+        // 副職：四個都能練，各自依等級生效
+        for (String job : RpgRules.JOBS) {
+            List<Effect> jobEffects = setting.jobEffects(data, job);
+            for (int i = 0; i < jobEffects.size(); i++) {
+                apply(player, jobEffects.get(i), 1.0, "job/" + sanitize(job) + "/" + i);
+            }
         }
 
         // 等級：每升一級自動獲得
@@ -54,7 +62,7 @@ public final class AttributeUpdater {
 
         // 屬性點：效果數值 x 投入的點數
         for (RpgSetting.StatDef stat : setting.stats()) {
-            int points = data.getStat(stat.id());
+            int points = setting.statPoints(data, stat.id());
             if (points <= 0) continue;
             String statPath = sanitize(stat.id());
             List<Effect> effects = stat.effects();
@@ -91,7 +99,7 @@ public final class AttributeUpdater {
             for (AttributeModifier modifier : List.copyOf(instance.getModifiers())) {
                 if (modifier.id().getNamespace().equals(MmorpgCore.MODID)) {
                     String path = modifier.id().getPath();
-                    if (path.startsWith("race/") || path.startsWith("class/") || path.startsWith("stat/")) {
+                    if (path.startsWith("race/") || path.startsWith("class/") || path.startsWith("job/") || path.startsWith("stat/")) {
                         instance.removeModifier(modifier.id());
                     }
                 }

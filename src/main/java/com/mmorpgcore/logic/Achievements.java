@@ -30,7 +30,14 @@ public final class Achievements {
         if (!RpgRules.NONE.equals(d.getRace()) && !RpgRules.NONE.equals(d.getPlayerClass())) award(p, "identity");
         for (int lv = 10; lv <= d.getLevel(); lv += 10) award(p, "level_" + lv);
         for (String s : List.of("STR", "INT", "DEX", "AGI", "VIT")) if (d.getStat(s) >= 50) award(p, "stat_50");
-        for (String s : List.of(RpgRules.MELEE, RpgRules.RANGED, RpgRules.MAGIC, RpgRules.CRAFT_LIFE)) {
+        for (String job : RpgRules.JOBS) {
+            int lv = RpgSetting.get().jobLevel(d, job);
+            if (lv >= 10) award(p, "job_10");
+            if (lv >= 30) award(p, "job_30");
+            if (lv >= RpgSetting.get().jobFocusMax()) award(p, "job_max");
+        }
+        if (RpgRules.JOBS.stream().allMatch(j -> RpgSetting.get().jobLevel(d, j) >= RpgSetting.get().jobOtherMax())) award(p, "job_all");
+        for (String s : List.of(RpgRules.MELEE, RpgRules.RANGED, RpgRules.MAGIC)) {
             if (d.getProficiencyLevel(s) >= RpgSetting.get().profMaxLevel()) award(p, "proficiency_max");
         }
     }

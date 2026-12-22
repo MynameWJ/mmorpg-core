@@ -16,7 +16,7 @@
   "tooltip.mmorpgcore.xp_boost.1": "Right-click: all XP x%s for 30 minutes",
   "tooltip.mmorpgcore.xp_boost.2": "Time stacks; with several multipliers only the highest counts down",
   "tooltip.mmorpgcore.reset_race": "Right-click: reset your race (class unchanged), then press O to choose again",
-  "tooltip.mmorpgcore.reset_class": "Right-click: reset your class (race unchanged), then press O to choose again",
+  "tooltip.mmorpgcore.reset_class": "Right-click: re-pick your main class and life-job focus, then press O",
   "tooltip.mmorpgcore.reset_stats": "Right-click: refund all allocated stat points",
   "mmorpgcore.attr.minecraft.generic.max_health": "Max Health",
   "mmorpgcore.attr.minecraft.generic.attack_damage": "Attack Damage",
@@ -100,5 +100,15 @@
   "advancements.mmorpgcore.level_50.title": "Lv.50 Powerhouse",
   "advancements.mmorpgcore.level_60.title": "Lv.60 Peak Form",
   "advancements.mmorpgcore.level.title": "Lv.%s Legend",
-  "advancements.mmorpgcore.level.description": "Reach level %s"
+  "advancements.mmorpgcore.level.description": "Reach level %s",
+  "effect.mmorpgcore.dish_heal": "Dish Healing",
+  "effect.mmorpgcore.dish_health": "Hearty Dish",
+  "advancements.mmorpgcore.job_10.title": "Apprentice",
+  "advancements.mmorpgcore.job_10.description": "Reach level 10 in any life job",
+  "advancements.mmorpgcore.job_30.title": "Journeyman",
+  "advancements.mmorpgcore.job_30.description": "Reach level 30 in your focused life job",
+  "advancements.mmorpgcore.job_max.title": "Grandmaster",
+  "advancements.mmorpgcore.job_max.description": "Max out your focused life job",
+  "advancements.mmorpgcore.job_all.title": "Jack of All Trades",
+  "advancements.mmorpgcore.job_all.description": "Reach level 20 in all four life jobs"
 }

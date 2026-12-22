@@ -3,6 +3,8 @@ package com.mmorpgcore.network;
 import com.mmorpgcore.util.RpgRules;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -15,12 +17,16 @@ public record PartyPayload(List<Member> members, String inviter, boolean friendl
         implements CustomPacketPayload {
     public static final int OFFLINE = 0, FAR = 1, NEAR = 2;
 
-    /** health = 血量比例，damage = 總傷害，heal = 補給隊友的血，state = OFFLINE / FAR (分不到經驗) / NEAR。 */
-    public record Member(String name, int level, float health, float damage, float heal, int state) {
-        static final StreamCodec<ByteBuf, Member> CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Member::name, ByteBufCodecs.VAR_INT, Member::level,
-                ByteBufCodecs.FLOAT, Member::health, ByteBufCodecs.FLOAT, Member::damage, ByteBufCodecs.FLOAT, Member::heal,
-                ByteBufCodecs.VAR_INT, Member::state, Member::new);
+    /** health = 血量比例，maxHealth = 最大血量，cls = 主職，damage = 總傷害，heal = 補給隊友的血，state = OFFLINE / FAR (分不到經驗) / NEAR。 */
+    public record Member(UUID id, String name, String cls, int level, float health, float maxHealth, float damage, float heal, int state) {
+        static final StreamCodec<ByteBuf, Member> CODEC = StreamCodec.of((buf, m) -> {
+            UUIDUtil.STREAM_CODEC.encode(buf, m.id);
+            ByteBufCodecs.STRING_UTF8.encode(buf, m.name);
+            ByteBufCodecs.STRING_UTF8.encode(buf, m.cls);
+            ByteBufCodecs.VAR_INT.encode(buf, m.level);
+            buf.writeFloat(m.health).writeFloat(m.maxHealth).writeFloat(m.damage).writeFloat(m.heal).writeByte(m.state);
+        }, buf -> new Member(UUIDUtil.STREAM_CODEC.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf),
+                ByteBufCodecs.VAR_INT.decode(buf), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readByte()));
     }
 
     public record Hit(String name, float damage) {

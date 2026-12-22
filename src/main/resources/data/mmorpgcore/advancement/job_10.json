@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:identity",
+  "display": {
+    "icon": {
+      "id": "minecraft:bread"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.job_10.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.job_10.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

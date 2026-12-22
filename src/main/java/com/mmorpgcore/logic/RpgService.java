@@ -34,16 +34,13 @@ public final class RpgService {
         player.displayClientMessage(Component.literal(text), true);
     }
 
-    /** 依職業倍率、種族加成、生活熟練度加成、加倍券計算並給予經驗，回傳實際獲得的經驗值。 */
+    /** 依主職倍率、種族加成、加倍券計算並給予角色經驗，回傳實際獲得的經驗值。生活經驗在 LifeService。 */
     public static double grantXp(ServerPlayer player, double baseXp, XpSource source) {
         RpgSetting s = RpgSetting.get();
         PlayerRpgData d = data(player);
 
         double multiplier = s.classMultiplier(d.getPlayerClass(), source)
                 * (1.0 + s.virtualBonus(d, "xp_bonus"));
-        if (source != XpSource.COMBAT) {
-            multiplier *= 1.0 + d.getProficiencyLevel(RpgRules.CRAFT_LIFE) * s.profBonusPerLevel(RpgRules.CRAFT_LIFE);
-        }
         multiplier *= d.activeBoostMultiplier(); // 經驗加倍券 (x1 / x2 / x3 / x5)
 
         double finalXp = Math.max(0.0, baseXp * multiplier);
@@ -104,40 +101,36 @@ public final class RpgService {
     }
 
     /**
-     * 加裝或移除魔法、槍械模組後，把舊角色已消失的職業與屬性轉換成目前開放的，點數完整保留。
-     * 登入與 /rpg reload 時呼叫。
+     * 登入與重新載入設定時呼叫：
+     * 1.x 的存檔 → 主職、副職免費重選，屬性點全部退還 (只做一次)；
+     * 模組有增減 → 沒開放的主職免費重選，用不到的智力退還。
      */
-    public static void migrateMode(ServerPlayer player) {
+    public static void migrate(ServerPlayer player) {
         RpgSetting s = RpgSetting.get();
         PlayerRpgData d = data(player);
-        String oldClass = d.getPlayerClass();
-        String newClass = replacement(s, oldClass);
-        boolean changed = !newClass.equals(oldClass);
-        if (changed) d.setPlayerClass(newClass);
-
-        String points = "";
+        if (d.getVersion() < PlayerRpgData.VERSION) {
+            boolean played = !RpgRules.NONE.equals(d.getPlayerClass()) || d.getLevel() > 1;
+            d.setStatusPoints(d.getStatusPoints() + d.spentPoints());
+            d.resetStats();
+            d.setPlayerClass(RpgRules.NONE);
+            d.setFocus(RpgRules.NONE);
+            d.setVersion(PlayerRpgData.VERSION);
+            if (played) player.sendSystemMessage(Component.literal("§6[RPG] §f已更新到 2.0：職業改成§a主職＋副職§f，免費重選一次。"
+                    + "屬性點退還 §b" + d.getStatusPoints() + "§f 點，等級與熟練度都保留。請按 §aO§f 開始選擇"));
+            return;
+        }
+        String cls = d.getPlayerClass();
+        if (!RpgRules.NONE.equals(cls) && !s.isActiveClass(cls)) {
+            d.setPlayerClass(RpgRules.NONE);
+            player.sendSystemMessage(Component.literal("§6[RPG] §f伺服器沒有開放「" + s.className(cls) + "」，請按 §aO§f 免費重選主職"));
+        }
         for (String stat : List.of(RpgRules.INT, RpgRules.DEX)) {
-            String target = stat.equals(RpgRules.INT) ? RpgRules.DEX : RpgRules.INT;
             int have = d.getStat(stat);
-            if (have <= 0 || s.isValidStat(stat) || !s.isValidStat(target)) continue;
-            d.addStat(target, have);
+            if (have <= 0 || s.isValidStat(stat)) continue;
             d.setStat(stat, 0);
-            points = stat.equals(RpgRules.INT) ? "智力已轉為靈巧" : "靈巧已轉為智力";
+            d.setStatusPoints(d.getStatusPoints() + have);
+            player.sendSystemMessage(Component.literal("§6[RPG] §f" + (stat.equals(RpgRules.INT) ? "智力" : "靈巧") + "目前用不到，已退還 §b" + have + "§f 點"));
         }
-        if (changed) {
-            player.sendSystemMessage(Component.literal("§6[RPG] §f安裝的模組有變動，" + s.className(oldClass)
-                    + "已自動轉換為§a" + s.className(newClass)));
-        }
-        if (!points.isEmpty()) player.sendSystemMessage(Component.literal("§6[RPG] §f" + points + "，點數完整保留"));
-    }
-
-    /** 職業沒有開放時的替代職業：同為遠程的優先。 */
-    private static String replacement(RpgSetting s, String cls) {
-        if (RpgRules.NONE.equals(cls) || s.isActiveClass(cls)) return cls;
-        for (String id : List.of(RpgRules.GUNNER, RpgRules.ARCHER, RpgRules.MAGE)) {
-            if (s.isActiveClass(id)) return id;
-        }
-        return cls;
     }
 
     /** /mmorpg setlevel：設定等級並重算點數 (若已花費點數超過應得點數，則退還全部配點)。 */

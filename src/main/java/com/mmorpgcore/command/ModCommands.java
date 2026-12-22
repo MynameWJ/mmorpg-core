@@ -187,6 +187,13 @@ public final class ModCommands {
                                         .executes(ctx -> addXp(ctx.getSource(),
                                                 EntityArgument.getPlayer(ctx, "player"),
                                                 DoubleArgumentType.getDouble(ctx, "amount"))))))
+                .then(Commands.literal("setjob")
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .then(Commands.argument("job", StringArgumentType.word())
+                                        .suggests((ctx, sb) -> SharedSuggestionProvider.suggest(com.mmorpgcore.util.RpgRules.JOBS, sb))
+                                        .then(Commands.argument("level", IntegerArgumentType.integer(0))
+                                                .executes(ctx -> setJob(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
+                                                        StringArgumentType.getString(ctx, "job"), IntegerArgumentType.getInteger(ctx, "level")))))))
                 .then(Commands.literal("reset")
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(ctx -> reset(ctx.getSource(),
@@ -228,7 +235,8 @@ public final class ModCommands {
                 {"list setting", "瀏覽玩家設定"}, {"list mob", "瀏覽怪物設定"},
                 {"set setting ", "修改玩家設定"}, {"set mob ", "修改怪物設定"},
                 {"default mob ", "把一項還原成預設值 (玩家設定用 setting)"},
-                {"setlevel ", "設定玩家等級"}, {"addxp ", "給玩家經驗"}, {"reset ", "重置玩家角色"},
+                {"setlevel ", "設定玩家等級"}, {"addxp ", "給玩家經驗"},
+                {"setjob ", "設定副職等級 (CHEF 廚師、MINER 礦工、FARMER 農夫、FISHER 漁夫)"}, {"reset ", "重置玩家角色"},
                 {"maid @e[type=touhou_little_maid:maid,limit=1,sort=nearest] ", "最近的女僕：setlevel / addxp / reroll (重骰資質)"}};
         src.sendSuccess(() -> Component.literal("§6[RPG] 管理指令 §7(點一下可填入，改完立刻生效並存檔)"), false);
         for (String[] r : rows) {
@@ -373,7 +381,7 @@ public final class ModCommands {
         ConfigManager.loadAll();
         for (ServerPlayer p : src.getServer().getPlayerList().getPlayers()) {
             ModPayloads.sendSetting(p);
-            RpgService.migrateMode(p);
+            RpgService.migrate(p);
             AttributeUpdater.reapply(p);
             RpgSync.sync(p);
         }
@@ -386,6 +394,23 @@ public final class ModCommands {
         PlayerRpgData d = RpgService.data(target);
         src.sendSuccess(() -> Component.literal("已將 " + target.getName().getString()
                 + " 的等級設為 " + d.getLevel() + "，剩餘屬性點 " + d.getStatusPoints()), true);
+        return 1;
+    }
+
+    private static int setJob(CommandSourceStack src, ServerPlayer target, String job, int level) {
+        String id = job.toUpperCase(java.util.Locale.ROOT);
+        RpgSetting s = RpgSetting.get();
+        if (!com.mmorpgcore.util.RpgRules.JOBS.contains(id)) {
+            src.sendFailure(Component.literal("沒有這個副職：" + job + "，可用 " + String.join("、", com.mmorpgcore.util.RpgRules.JOBS)));
+            return 0;
+        }
+        PlayerRpgData d = RpgService.data(target);
+        d.setLifeXp(id, s.jobThreshold(level));
+        AttributeUpdater.reapply(target);
+        RpgSync.sync(target);
+        int now = s.jobLevel(d, id);
+        src.sendSuccess(() -> Component.literal("已將 " + target.getName().getString() + " 的" + s.jobName(id) + "設為 Lv." + now
+                + (now < level ? id.equals(d.getFocus()) ? " (已到上限)" : " (不是專精，最高 " + s.jobOtherMax() + " 級)" : "")), true);
         return 1;
     }
 
@@ -402,11 +427,11 @@ public final class ModCommands {
 
     private static int reset(CommandSourceStack src, ServerPlayer target) {
         PlayerRpgData d = RpgService.data(target);
-        d.resetIdentity(); // 種族、職業、配點(退還所有點數)、美食圖鑑
+        d.resetIdentity(); // 種族、主職、副職、配點 (退還所有點數)、美食圖鑑
         AttributeUpdater.reapply(target);
         RpgSync.sync(target);
         src.sendSuccess(() -> Component.literal("已重置 " + target.getName().getString()
-                + " 的種族、職業、配點與美食圖鑑 (點數已退還: " + d.getStatusPoints() + ")"), true);
+                + " 的種族、主職、副職、配點與美食圖鑑 (點數已退還: " + d.getStatusPoints() + ")"), true);
         target.sendSystemMessage(Component.literal("§6[RPG] §f你的角色已被重置，請按 O 重新創角。"));
         return 1;
     }

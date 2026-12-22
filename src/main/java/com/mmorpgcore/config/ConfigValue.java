@@ -92,7 +92,10 @@ final class ConfigValue {
                 if (rl == null || !BuiltInRegistries.ITEM.containsKey(rl)) throw new IllegalArgumentException("找不到物品 " + s);
             }
         }
-        if (key.equals("effects")) {
+        if (key.equals("start_stats")) {
+            for (String s : items) if (!s.matches("[A-Za-z0-9_]+\\s*,\\s*\\d+")) throw new IllegalArgumentException("應為 \"屬性, 點數\"，例如 STR, 3");
+        }
+        if (key.equals("effects") || key.equals("per_level") || key.startsWith("lv_")) {
             for (String s : items) {
                 Effect e;
                 try {
@@ -113,7 +116,7 @@ final class ConfigValue {
             case "xp_formula", "cost_formula", "points_per_level", "dps_formula", "damage_formula",
                     "armor_formula", "toughness_formula",
                     "protection_formula", "weapon_formula", "bow_formula" -> Set.of("level", "max_level");
-            case "food_formula" -> Set.of("nutrition", "saturation");
+            case "food_formula", "dish_formula" -> Set.of("nutrition", "saturation");
             case "combat_formula" -> Set.of("max_health", "mob_level", "player_level");
             default -> null;
         };

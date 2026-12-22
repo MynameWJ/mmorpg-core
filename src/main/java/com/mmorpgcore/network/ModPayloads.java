@@ -8,6 +8,8 @@ import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.entity.TrainingDummy;
 import com.mmorpgcore.logic.Achievements;
+import com.mmorpgcore.logic.LifeService;
+import com.mmorpgcore.logic.Mitigation;
 import com.mmorpgcore.logic.RpgService;
 import com.mmorpgcore.util.AttributeUpdater;
 import com.mmorpgcore.util.RpgRules;
@@ -23,7 +25,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ModPayloads {
     private ModPayloads() {}
 
-    public static final String PROTOCOL_VERSION = "7";
+    public static final String PROTOCOL_VERSION = "8";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -34,6 +36,8 @@ public final class ModPayloads {
         registrar.playToClient(SyncMaidPayload.TYPE, SyncMaidPayload.STREAM_CODEC, ModPayloads::handleMaid);
         registrar.playToClient(PartyPayload.TYPE, PartyPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() -> PartyPayload.current = payload));
+        registrar.playToClient(OreSensePayload.TYPE, OreSensePayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() -> com.mmorpgcore.client.OreSense.receive(payload))); // 只有客戶端會執行到
         registrar.playToClient(AdminConfigPayload.TYPE, AdminConfigPayload.STREAM_CODEC, ModPayloads::handleAdminConfig);
         registrar.playToServer(AdminEditPayload.TYPE, AdminEditPayload.STREAM_CODEC, ModPayloads::handleAdminEdit);
         registrar.playToServer(AllocateStatPayload.TYPE, AllocateStatPayload.STREAM_CODEC,
@@ -48,11 +52,15 @@ public final class ModPayloads {
                 ModPayloads::handleRequestSync);
     }
 
+    private static final java.util.Map<java.util.UUID, Integer> TAB_LEVEL = new java.util.HashMap<>();
+
     /** 由 RpgSync 呼叫：發送資料快照給玩家。 */
     public static void sendSync(ServerPlayer player) {
         Achievements.progress(player);
         PlayerRpgData snapshot = RpgService.data(player).copy();
-        PacketDistributor.sendToPlayer(player, new SyncPlayerRpgDataPayload(snapshot));
+        PacketDistributor.sendToPlayer(player, new SyncPlayerRpgDataPayload(snapshot, Mitigation.of(player)));
+        Integer shown = TAB_LEVEL.put(player.getUUID(), snapshot.getLevel());
+        if (shown == null || shown != snapshot.getLevel()) player.refreshTabListName();
     }
 
     /** 發送 setting.toml 內容給玩家 (登入時、/rpg reload 時)。 */
@@ -62,7 +70,10 @@ public final class ModPayloads {
 
     // ---------------- S2C (在客戶端執行；只碰 Player 與設定，不碰客戶端專屬類別) ----------------
     private static void handleSync(SyncPlayerRpgDataPayload payload, IPayloadContext ctx) {
-        ctx.enqueueWork(() -> ctx.player().setData(ModAttachments.PLAYER_DATA, payload.data()));
+        ctx.enqueueWork(() -> {
+            ctx.player().setData(ModAttachments.PLAYER_DATA, payload.data());
+            Mitigation.current = payload.mitigation();
+        });
     }
 
     private static void handleSetting(SyncSettingPayload payload, IPayloadContext ctx) {
@@ -113,27 +124,26 @@ public final class ModPayloads {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
             PlayerRpgData data = RpgService.data(player);
 
-            // 只允許填補「尚未選擇」的欄位 (職業重製券只會把職業改回 NONE，種族保持不變)
-            boolean needRace = RpgRules.NONE.equals(data.getRace());
-            boolean needClass = RpgRules.NONE.equals(data.getPlayerClass());
-            String newRace = needRace ? payload.race() : data.getRace();
-            String newClass = needClass ? payload.playerClass() : data.getPlayerClass();
-
-            boolean valid = (needRace || needClass)
-                    && RpgRules.isValidRace(newRace)
-                    && RpgSetting.get().isActiveClass(newClass);
-            if (!valid) {
-                RpgSync.sync(player);
-                return;
-            }
-            data.setRace(newRace);
-            data.setPlayerClass(newClass);
-            AttributeUpdater.reapply(player);
-            RpgSync.sync(player);
-
+            // 只允許填補「尚未選擇」的欄位；重製券只會把主職與專精改回 NONE，種族保持不變
             RpgSetting s = RpgSetting.get();
-            player.sendSystemMessage(Component.literal("§6[RPG] §f創角完成！種族：§a" + s.raceName(newRace)
-                    + "§f　職業：§a" + s.className(newClass)));
+            boolean changed = false;
+            if (RpgRules.NONE.equals(data.getRace()) && RpgRules.isValidRace(payload.race())) {
+                data.setRace(payload.race());
+                changed = true;
+                player.sendSystemMessage(Component.literal("§6[RPG] §f種族：§a" + s.raceName(payload.race())));
+            }
+            if (RpgRules.NONE.equals(data.getPlayerClass()) && RpgRules.isValidClass(payload.playerClass()) && s.isActiveClass(payload.playerClass())) {
+                data.setPlayerClass(payload.playerClass());
+                changed = true;
+                player.sendSystemMessage(Component.literal("§6[RPG] §f主職：§a" + s.className(payload.playerClass())));
+            }
+            if (RpgRules.NONE.equals(data.getFocus()) && RpgRules.isValidJob(payload.focus())) {
+                LifeService.chooseFocus(player, payload.focus());
+                changed = true;
+                player.sendSystemMessage(Component.literal("§6[RPG] §f副職專精：§a" + s.jobName(payload.focus())));
+            }
+            if (changed) AttributeUpdater.reapply(player);
+            RpgSync.sync(player); // 沒有改到也同步一次，校正客戶端過期的資料
         });
     }
 

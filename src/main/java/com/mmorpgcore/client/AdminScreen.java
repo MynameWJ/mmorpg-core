@@ -41,7 +41,7 @@ import org.lwjgl.glfw.GLFW;
 public final class AdminScreen extends PanelScreen {
     private enum Page {
         DIFFICULTY("難度"), BATTLE("戰鬥平衡"), GROWTH("怪物成長"), SPAWN("怪物等級"), TIERS("怪物分級"), LEVELING("玩家全局設置"),
-        STATS("能力數值"), PROGRESS("熟練與經驗"), PARTY("組隊"), GEAR("裝備打折"), ITEMS("道具"), GUN_MAID("槍械與女僕"), PLAYERS("玩家管理"), ALL("全部設定");
+        STATS("能力數值"), CLASSES("主職能力"), JOBS("副職能力"), PROGRESS("熟練與經驗"), PARTY("組隊"), GEAR("裝備打折"), ITEMS("道具"), GUN_MAID("槍械與女僕"), PLAYERS("玩家管理"), ALL("全部設定");
 
         final String title;
 
@@ -146,6 +146,11 @@ public final class AdminScreen extends PanelScreen {
         } catch (NumberFormatException e) {
             return v;
         }
+        if (v.startsWith("[")) { // 清單顯示成 a; b
+            ConfigFile f = new ConfigFile();
+            f.put("a", "b", v);
+            return String.join("; ", f.getStringList("a", "b", List.of()));
+        }
         return unquote(v);
     }
 
@@ -157,6 +162,7 @@ public final class AdminScreen extends PanelScreen {
         String in = text.trim();
         if (r.type == Type.TEXT) {
             boolean quoted = raw(r.mob, r.section, r.key).startsWith("\"");
+            if (in.isEmpty() && raw(r.mob, r.section, r.key).startsWith("[")) in = "[]";
             if (!in.isEmpty()) put(r.mob, r.section, r.key, quoted ? "\"" + unquote(in) + "\"" : in);
             return;
         }
@@ -221,6 +227,8 @@ public final class AdminScreen extends PanelScreen {
             case TIERS -> drawTiers(g, cx, top, cw, ch);
             case LEVELING -> rows(g, levelingRows(), cx, intro(g, "所有玩家共用，女僕的等級上限也相同", cx, top), cw, top + ch);
             case STATS -> drawStats(g, cx, top, cw, ch);
+            case CLASSES -> rows(g, classRows(), cx, intro(g, "同一種效果升級時取代，不相加；多個效果用分號隔開", cx, top), cw, top + ch);
+            case JOBS -> rows(g, jobRows(), cx, intro(g, "1 點副職經驗大約等於花 1 秒", cx, top), cw, top + ch);
             case PARTY -> rows(g, partyRows(), cx, intro(g, "多人打怪依傷害分經驗，隊友另有平分與加成", cx, top), cw, top + ch);
             case GEAR -> rows(g, gearRows(), cx, intro(g, "上限內完整發揮，超過的部分打折", cx, top), cw, top + ch);
             case GUN_MAID -> rows(g, gunMaidRows(), cx, intro(g, "槍械與女僕的能力隨等級成長", cx, top), cw, top + ch);
@@ -330,27 +338,63 @@ public final class AdminScreen extends PanelScreen {
         List<Row> out = new ArrayList<>();
         out.add(num(false, "proficiency", "max_level", "熟練度等級上限", "1"));
         out.add(of(false, "proficiency", "cost_formula", "熟練度升級公式", Type.TEXT));
-        String[][] kinds = {{"melee", "近戰"}, {"ranged", "遠程"}, {"magic", "魔法"}, {"craft_life", "生活"}};
+        String[][] kinds = {{"melee", "近戰"}, {"ranged", "遠程"}, {"magic", "魔法"}};
         for (String[] k : kinds) {
             if (k[0].equals("magic") && !RpgSetting.get().magicMode()) continue;
             out.add(pct(false, "proficiency", "bonus_per_level_" + k[0], k[1] + "每級加成", "0.0025"));
             out.add(num(false, "proficiency", "exp_" + k[0], k[1] + "每次經驗", "0.5"));
         }
         out.addAll(List.of(of(false, "xp_sources", "combat_formula", "擊殺經驗公式", Type.TEXT),
-                of(false, "xp_sources", "food_formula", "料理經驗公式", Type.TEXT),
-                num(false, "xp_sources", "mining_xp", "挖礦經驗", "1"), num(false, "xp_sources", "mining_rich_xp", "稀有礦經驗", "1"),
-                num(false, "xp_sources", "farming_xp", "收成經驗", "1"), num(false, "xp_sources", "breeding_xp", "繁殖經驗", "1"),
-                pct(false, "xp_sources", "life_xp_per_level", "生活經驗每級增加", "0.01")));
+                of(false, "xp_sources", "food_formula", "女僕料理經驗公式", Type.TEXT),
+                num(false, "xp_sources", "mining_xp", "女僕挖礦經驗", "1"), num(false, "xp_sources", "mining_rich_xp", "女僕稀有礦經驗", "1"),
+                num(false, "xp_sources", "farming_xp", "女僕收成經驗", "1"), num(false, "xp_sources", "breeding_xp", "女僕繁殖經驗", "1"),
+                pct(false, "xp_sources", "life_xp_per_level", "女僕生活經驗每級增加", "0.01")));
         return out;
     }
 
     private static List<Row> levelingRows() {
         return List.of(num(false, "leveling", "max_level", "玩家等級上限", "1"),
-                num(true, "general", "max_level", "怪物等級上限", "1"),
+                num(true, "general", "max_level", "怪物等級上限 (0=同玩家)", "1"),
                 num(false, "leveling", "max_levels_per_gain", "單次最多升幾級", "1"),
                 of(false, "leveling", "xp_formula", "升級經驗公式", Type.TEXT),
                 of(false, "stat_points", "points_per_level", "每級屬性點", Type.TEXT),
+                num(false, "stat_points", "damage_soft", "單一屬性幾點後傷害打折", "10"),
+                pct(false, "stat_points", "damage_soft_rate", "打折後算幾成", "0.05"),
+                of(false, "display", "tab_level", "Tab 列表顯示等級", Type.BOOL),
                 of(false, "general", "class_mode", "職業模式", Type.MODE));
+    }
+
+    /** 主職能力：每個職業的效果清單，以及共用的細節數值。 */
+    private static List<Row> classRows() {
+        List<Row> out = new ArrayList<>();
+        RpgSetting s = RpgSetting.get();
+        for (String id : s.activeClasses()) abilityRows(out, "class." + id, s.className(id), s.classDef(id).abilities());
+        for (RpgSetting.Knob k : RpgSetting.ABILITY) if (!k.key().startsWith("serve") && !k.key().startsWith("dish") && !k.key().startsWith("sense")) out.add(knob("ability", k));
+        return out;
+    }
+
+    private static List<Row> jobRows() {
+        List<Row> out = new ArrayList<>();
+        RpgSetting s = RpgSetting.get();
+        for (String id : RpgRules.JOBS) abilityRows(out, "job." + id, s.jobName(id), s.job(id).abilities());
+        out.add(num(false, "life", "focus_max_level", "專精等級上限", "1"));
+        out.add(num(false, "life", "other_max_level", "其他副職等級上限", "1"));
+        out.add(of(false, "life", "cost_formula", "副職升級公式", Type.TEXT));
+        out.add(of(false, "life", "dish_formula", "吃料理經驗公式", Type.TEXT));
+        out.add(of(false, "life", "extra_dishes", "手動加入料理", Type.TEXT));
+        out.add(of(false, "life", "exclude_dishes", "不算料理", Type.TEXT));
+        for (RpgSetting.Knob k : RpgSetting.LIFE) out.add(knob("life", k));
+        for (RpgSetting.Knob k : RpgSetting.ABILITY) if (k.key().startsWith("serve") || k.key().startsWith("dish") || k.key().startsWith("sense")) out.add(knob("ability", k));
+        return out;
+    }
+
+    private static Row knob(String section, RpgSetting.Knob k) {
+        return k.value() <= 1 ? pct(false, section, k.key(), k.label(), "0.01") : num(false, section, k.key(), k.label(), "1");
+    }
+
+    private static void abilityRows(List<Row> out, String sec, String name, RpgSetting.Abilities a) {
+        out.add(of(false, sec, sec.startsWith("class.") ? "effects" : "per_level", name + (sec.startsWith("class.") ? "固定效果" : "每級效果"), Type.TEXT));
+        for (int lv : a.steps().keySet()) out.add(of(false, sec, "lv_" + lv, name + " Lv." + lv, Type.TEXT));
     }
 
     private static List<Row> partyRows() {
@@ -572,10 +616,10 @@ public final class AdminScreen extends PanelScreen {
 
     private void drawStats(GuiGraphics g, int x, int y, int rw, int ch) {
         RpgSetting s = RpgSetting.get();
-        List<String> groups = List.of("level_bonus", "stat", "race", "class");
-        String[] names = {"每級自動", "屬性點", "種族", "職業"};
-        int gw = (rw - 9) / 4;
-        for (int i = 0; i < 4; i++) {
+        List<String> groups = List.of("level_bonus", "stat", "race");
+        String[] names = {"每級自動", "屬性點", "種族"};
+        int gw = (rw - 6) / 3;
+        for (int i = 0; i < 3; i++) {
             String id = groups.get(i);
             button(g, "stats_" + id, names[i], x + i * (gw + 3), y, gw, 16, true, id.equals(statGroup) ? Theme.GOLD : Theme.PANEL_HI, () -> {
                 stopEdit(true);
@@ -587,7 +631,6 @@ public final class AdminScreen extends PanelScreen {
         List<String> ids = switch (statGroup) {
             case "stat" -> s.stats().stream().map(RpgSetting.StatDef::id).toList();
             case "race" -> RpgRules.RACES;
-            case "class" -> RpgRules.CLASSES.stream().filter(s::isActiveClass).toList();
             default -> List.of();
         };
         int top = y + 20;

@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
-/** 職業重製券：把職業改回「未選擇」(種族不變)，之後按 O 重新選擇職業。 */
+/** 職業重製券：把主職與副職專精改回「未選擇」(種族不變)，之後按 O 重新選擇。 */
 public class ResetClassItem extends Item {
     public ResetClassItem(Properties properties) {
         super(properties);
@@ -38,17 +38,18 @@ public class ResetClassItem extends Item {
         }
 
         PlayerRpgData data = RpgService.data(sp);
-        if (RpgRules.NONE.equals(data.getPlayerClass())) {
-            RpgService.actionBar(sp, "§c你目前沒有職業，不需要重製");
+        if (RpgRules.NONE.equals(data.getPlayerClass()) && RpgRules.NONE.equals(data.getFocus())) {
+            RpgService.actionBar(sp, "§c你還沒選主職與副職，不需要重製");
             return InteractionResultHolder.fail(stack);
         }
 
         data.setPlayerClass(RpgRules.NONE);
+        data.setFocus(RpgRules.NONE);
         AttributeUpdater.reapply(sp);
         RpgSync.sync(sp);
         stack.consume(1, sp);
         level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§6[RPG] §f職業已重製！請按 §aO§f 重新選擇職業 (種族不變)"));
+        sp.sendSystemMessage(Component.literal("§6[RPG] §f主職與副職專精已重製！請按 §aO§f 重新選擇 (種族、等級、副職經驗不變)"));
         return InteractionResultHolder.sidedSuccess(stack, false);
     }
 

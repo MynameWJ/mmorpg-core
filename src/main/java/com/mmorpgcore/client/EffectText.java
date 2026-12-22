@@ -67,7 +67,70 @@ public final class EffectText {
         return (e.isVirtual() && !e.virtualName().equals("food_heal")) || !addValue ? 100.0 : 0.0;
     }
 
+    /** 屬性點：傷害加成超過軟上限的部分已打折。 */
+    public static List<String> statLines(List<Effect> effects, double points) {
+        List<String> parts = new ArrayList<>();
+        for (Effect e : effects) {
+            String d = describe(e, RpgSetting.get().effective(e, points));
+            if (d != null && !parts.contains(d)) parts.add(d);
+        }
+        return parts;
+    }
+
+    /** 職業能力寫成一句話；不是職業能力時回傳 null，空字串 = 不顯示。 */
+    private static String sentence(Effect e, double v) {
+        RpgSetting s = RpgSetting.get();
+        String p = trim(Math.abs(v) * 100) + "%", n = trim(v);
+        return switch (e.virtualName()) {
+            case "class_melee" -> "近戰傷害 +" + p;
+            case "class_ranged" -> "弓箭傷害 +" + p;
+            case "class_magic" -> "魔法傷害 +" + p;
+            case "class_gun" -> "槍械傷害 +" + p;
+            case "damage_dealt" -> "造成的傷害 " + (v < 0 ? "-" : "+") + p;
+            case "combo" -> "連打同一隻越打越痛，最多 +" + p;
+            case "kill_heal" -> "打倒怪物回一點血 (標準血量的 " + p + ")";
+            case "sneak_attack" -> "偷襲 +" + p + " (近戰打沒盯著你的怪)";
+            case "sneak_reset" -> "打倒怪物後 " + n + " 秒內可以再偷襲一次";
+            case "sneak_crit" -> "偷襲必定暴擊";
+            case "final_reduction" -> "最後減傷 " + p;
+            case "lone_reduction" -> "附近沒有隊友時，再減傷 " + p;
+            case "shield_reflect" -> s.ability("reflect_cap") <= 0 ? "" : "盾牌擋下近戰時，反彈 " + p;
+            case "guard_share" -> "幫 " + trim(s.ability("guard_range")) + " 格內的隊友扛 " + p + " 傷害";
+            case "distance_damage" -> "離目標越遠越痛，最多 +" + p;
+            case "arrow_save" -> p + " 機率不消耗箭";
+            case "kill_mana" -> "打倒怪物回 " + p + " 魔力";
+            case "ammo_return" -> "命中時 " + p + " 機率省一發子彈";
+            case "kill_reload" -> "打倒怪物回填 " + p + " 彈匣";
+            case "party_heal" -> "戰鬥中每 " + trim(s.ability("heal_seconds")) + " 秒補隊友，基礎 " + p;
+            case "party_heal_vit" -> "體質越高補越多，每點 +" + p + "、最多 +" + trim(e.max() * 100) + "%";
+            case "party_heal_range" -> "補血範圍 " + n + " 格";
+            case "party_heal_plain" -> s.magicMode() ? "" : "基礎補血再 +" + p;
+            case "spell_heal" -> s.magicMode() ? "補隊友的法術效果 +" + p : "";
+            case "near_death" -> "隊友瀕死時立刻補 " + p + " 血 (每人 " + trim(s.ability("near_death_seconds")) + " 秒一次)";
+            case "heal_targets" -> "一次可以補 " + n + " 個人";
+            case "dish_heal" -> "吃料理後 10 秒內回 " + p + " 血";
+            case "dish_health" -> "吃料理後血量上限 +" + p;
+            case "dish_minutes" -> "上限加成維持 " + n + " 分鐘";
+            case "serve" -> "上菜：拿料理蹲下右鍵，附近隊友一起有效果";
+            case "dish_save" -> p + " 機率不消耗料理";
+            case "ore_extra" -> p + " 機率多掉一份礦";
+            case "ore_sense" -> "挖到礦時，" + n + " 格內同種的礦會發亮，同隊也看得到";
+            case "breed_extra" -> "繁殖 " + p + " 機率多生一隻";
+            case "animal_drops" -> "動物 " + p + " 機率多掉一份";
+            case "double_harvest" -> "雙倍收成機率 +" + p;
+            case "bumper_harvest" -> "大豐收：" + p + " 機率變 5 倍";
+            case "fishing_speed" -> "魚上鉤快 " + p;
+            case "fish_extra" -> p + " 機率多釣一份";
+            case "fish_treasure" -> "寶物機率 +" + p;
+            default -> null;
+        };
+    }
+
     public static String describe(Effect e, double points) {
+        if (e.isVirtual()) {
+            String text = sentence(e, e.virtualName().equals("party_heal_vit") ? e.amount() : e.totalFor(points));
+            if (text != null) return text.isEmpty() ? null : text;
+        }
         String name = name(e);
         if (name == null) return null;
 

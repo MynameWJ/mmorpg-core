@@ -14,6 +14,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.UUID;
+import com.mmorpgcore.network.PartyPayload;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -90,6 +96,40 @@ public final class RpgHud {
         }
     }
 
+    /** 玩家的 skin 頭像 (含帽子層)。 */
+    static void face(GuiGraphics g, UUID id, int x, int y, int size) {
+        var connection = Minecraft.getInstance().getConnection();
+        PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
+        PlayerFaceRenderer.draw(g, info != null ? info.getSkin() : DefaultPlayerSkin.get(id), x, y, size);
+    }
+
+    /** 隊友：頭像、等級、名字、血量。看得到的隊友用即時血量，太遠的用伺服器每秒送來的。 */
+    private static void renderParty(GuiGraphics g, Minecraft mc, int x, int y) {
+        for (PartyPayload.Member m : PartyPayload.current.members()) {
+            if (m.id().equals(mc.player.getUUID())) continue;
+            if (y + 24 > g.guiHeight() - 40) return; // 不要蓋到快捷欄
+            boolean online = m.state() != PartyPayload.OFFLINE;
+            Player seen = mc.level.getPlayerByUUID(m.id());
+            float max = seen != null ? seen.getMaxHealth() : m.maxHealth();
+            float now = !online ? 0F : seen != null ? seen.getHealth() : m.health() * m.maxHealth();
+            float share = max <= 0F ? 0F : now / max;
+            Theme.panel(g, x, y, W, 22, 0xB0131722, online && share <= 0.3F ? Theme.RED : Theme.BORDER);
+            face(g, m.id(), x + 3, y + 3, 16);
+            if (!online || now <= 0F) g.fill(x + 3, y + 3, x + 19, y + 19, 0xA0101010);
+            String lv = online ? "Lv." + m.level() : "離線";
+            Theme.text(g, lv, x + 22, y + 3, online ? Theme.GOLD : Theme.DIM);
+            int nx = x + 25 + Theme.font().width(lv);
+            Theme.text(g, Theme.fit(m.name(), x + W - 3 - nx), nx, y + 3, online ? Theme.TEXT : Theme.DIM);
+            if (online) {
+                String hp = now <= 0F ? "倒地" : (int) Math.ceil(now) + "/" + (int) Math.ceil(max);
+                int bw = W - 29 - Theme.font().width(hp);
+                Theme.bar(g, x + 22, y + 13, bw, 6, share, share <= 0.3F ? Theme.RED : share <= 0.6F ? Theme.GOLD : Theme.GREEN);
+                Theme.right(g, hp, x + W - 4, y + 12, Theme.TEXT);
+            }
+            y += 24;
+        }
+    }
+
     private static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (!enabled() || mc.player == null || mc.options.hideGui || mc.player.isSpectator()
@@ -102,7 +142,7 @@ public final class RpgHud {
         int y = 4;
 
         if (!d.hasIdentity()) {
-            String tip = "按 " + key + " 選擇種族與職業";
+            String tip = "按 " + key + " 選擇" + (d.getRace().equals(RpgRules.NONE) ? "種族" : d.getPlayerClass().equals(RpgRules.NONE) ? "主職" : "副職專精");
             Theme.panel(g, x, y, Theme.font().width(tip) + 12, 16, 0xC0131722, Theme.GOLD);
             Theme.text(g, tip, x + 6, y + 4, Theme.GOLD);
             return;
@@ -115,7 +155,7 @@ public final class RpgHud {
         shownProgress = target < shownProgress ? target : shownProgress + (target - shownProgress) * 0.08;
 
         Theme.panel(g, x, y, W, 24, 0xB0131722, Theme.BORDER);
-        Theme.icon(g, cls, x + 3, y + 3, 18);
+        face(g, mc.player.getUUID(), x + 4, y + 4, 16);
         Theme.text(g, "Lv." + d.getLevel(), x + 24, y + 4, Theme.GOLD);
         Theme.right(g, max ? "滿級" : (int) (target * 100) + "%", x + W - 5, y + 4, Theme.TEXT);
         Theme.bar(g, x + 24, y + 15, W - 29, 5, shownProgress, max ? Theme.GOLD : Theme.GREEN);
@@ -129,6 +169,8 @@ public final class RpgHud {
         if (boost > 1) {
             int left = Math.max(0, d.getBoostTicks(boost) - d.ticksSinceCreated());
             g.drawString(Theme.font(), "經驗 x" + boost + "  " + RpgFormat.formatTicks(left), x + 2, ly, Theme.GREEN);
+            ly += 11;
         }
+        renderParty(g, mc, x, ly + 2);
     }
 }

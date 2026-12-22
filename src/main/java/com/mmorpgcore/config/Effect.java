@@ -32,6 +32,7 @@ public record Effect(String attributeId, double amount, AttributeModifier.Operat
         }
         double max = Double.NaN;
         if (p.length >= 4 && !p[3].trim().isEmpty()) max = Double.parseDouble(p[3].trim());
+        if (Double.isNaN(amount) || Double.isInfinite(amount)) throw new IllegalArgumentException("數值無效");
         return new Effect(id, amount, op, max);
     }
 

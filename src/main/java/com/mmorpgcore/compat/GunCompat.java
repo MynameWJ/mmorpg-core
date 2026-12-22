@@ -49,5 +49,13 @@ public final class GunCompat {
 
     public static List<ResourceLocation> allGuns() { return call(TaczCompat::allGuns, List.of()); }
 
+    /** 把手上這把槍的彈匣回填一部分 (share = 彈匣容量的比例)。 */
+    public static void refill(net.minecraft.server.level.ServerPlayer player, double share) {
+        call(() -> {
+            TaczCompat.refill(player, share);
+            return null;
+        }, null);
+    }
+
     public static ItemStack ammo(Gun gun) { return call(() -> TaczCompat.ammo(gun), ItemStack.EMPTY); }
 }

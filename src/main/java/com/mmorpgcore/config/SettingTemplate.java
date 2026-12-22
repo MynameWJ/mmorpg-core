@@ -1,5 +1,7 @@
 package com.mmorpgcore.config;
 
+import java.util.List;
+
 /** config/mmorpg/setting.toml 的範本 (含中文說明)。 */
 public final class SettingTemplate {
     private SettingTemplate() {}
@@ -34,6 +36,8 @@ public final class SettingTemplate {
                 "  mmorpgcore:gun_damage     槍械傷害加成",
                 "  mmorpgcore:ammo_return    子彈命中時，回收一發彈藥的機率",
                 "  mmorpgcore:magic_damage   魔法傷害加成",
+                "  mmorpgcore:class_melee / class_ranged / class_magic / class_gun   最後再乘的傷害加成 (主職用)",
+                "  其他主職、副職能力 (combo、guard_share、party_heal…) 看下方職業的設定與面板說明",
                 "  mmorpgcore:night_damage   夜間 / 地底時的傷害加成",
                 "  mmorpgcore:life_steal     生命偷取 (造成傷害的比例)",
                 "  mmorpgcore:xp_bonus       全經驗獲取加成",
@@ -48,13 +52,11 @@ public final class SettingTemplate {
         t.section("general").blank();
         t.comment("平衡版本，請勿修改。版本較舊的檔案會先備份成 setting.backup-v*.toml，再換成新的平衡數值。");
         t.entry("balance_version", String.valueOf(ConfigManager.BALANCE_VERSION)).blank();
-        t.comment("法師、弓箭手、神槍手依安裝的模組出現，屬性的「智力」(法師) 與「靈巧」(弓箭手、神槍手) 也會跟著切換。",
+        t.comment("法師與「智力」只在有裝魔法模組時開放，神槍手只在有裝 TaC Zero 時開放，其他主職一律開放。",
                 "  auto        = 自動偵測 (預設)",
-                "                都沒裝 → 弓箭手　　只裝魔法 (Iron's Spells 或 Ars Nouveau) → 法師",
-                "                只裝槍械 (TaC Zero) → 神槍手　　魔法和槍械都裝 → 法師 + 神槍手",
-                "  mage        = 強制只有法師　　archer = 強制只有弓箭手",
-                "  gunner      = 強制只有神槍手　mage_gunner = 強制法師 + 神槍手",
-                "切換後，舊角色的職業與已投入的點數會自動轉換，不會浪費。");
+                "  archer      = 法師、神槍手都不開放　　mage = 只開放法師",
+                "  gunner      = 只開放神槍手　　　　　mage_gunner = 兩個都開放",
+                "關掉某個主職後，該主職的玩家可以免費重選，智力點數會退還。");
         t.str("class_mode", "auto").blank();
 
         // ------------------------------------------------------------ 等級
@@ -86,7 +88,10 @@ public final class SettingTemplate {
         t.comment("屬性清單。每個屬性都需要有一個對應的 [stat.名稱] 區段 (下方)。",
                 "想新增屬性 (例如 LUK)：在這裡加上 \"LUK\"，再自己複製一個 [stat.LUK] 區段即可。",
                 "名稱請用英文大寫、數字、底線，不要加空格。");
-        t.inlineList("stat_ids", "STR", "INT", "AGI", "VIT").blank();
+        t.inlineList("stat_ids", "STR", "DEX", "INT", "AGI", "VIT").blank();
+        t.comment("單一屬性超過幾點後，「傷害加成」打折 (其他效果照算)，讓分開點也划算 / 超過的部分算幾成");
+        t.entry("damage_soft", "100");
+        t.entry("damage_soft_rate", "0.5").blank();
 
         t.comment("每升一級自動獲得的基礎能力，不用花屬性點 (1 級 = 0)。格式與下方屬性相同：\"屬性ID, 每級數值, 運算方式, 最大總量\"",
                 "預設每級 +0.25 最大生命、+0.02 護甲，60 級約 +15 血、+1.2 護甲，等級上限調高時會繼續加。",
@@ -151,37 +156,130 @@ public final class SettingTemplate {
 
         // ------------------------------------------------------------ 職業
         t.comment("============================================================",
-                " 職業 (class)：經驗獲取倍率。職業代碼固定為 WARRIOR / MAGE / ARCHER / GUNNER / CHEF / MINER / FARMER，NONE = 尚未選擇",
-                " xp_combat = 擊殺怪物　xp_food = 吃新料理　xp_mining = 挖礦　xp_farming = 收成與繁殖",
-                " magic_damage_multiplier = 魔法傷害最後再乘的倍率 (預設 1 = 不變)",
-                " effects = 職業特色，選定後常駐生效 (格式與種族相同)",
+                " 主職 (class)：打怪升級，能力隨等級解鎖。戰士 / 刺客 / 守護者 / 弓箭手 / 牧師永遠開放，",
+                "                法師要有鐵魔法或新生魔藝，神槍手要有 TaC Zero。NONE = 尚未選擇",
+                " xp_combat   = 打怪經驗倍率",
+                " start_stats = 開局送的屬性點 \"屬性, 點數\"，不能拿去改配，換主職時換成新主職的",
+                " effects     = 一直都有的效果 (格式與種族相同)",
+                " lv_15 = [ ... ] = 角色 15 級解鎖的效果。可以自己加任何等級，例如 lv_90。",
+                "                   同一種效果升級時是取代，不是相加：lv_60 寫了 class_magic，就不再算 lv_1 的",
                 "============================================================",
                 "");
-        cls(t, "NONE", "未選擇", 0.5, 0.3, 0.5, 0.5, 1.0);
-        cls(t, "WARRIOR", "戰士", 1.2, 0.5, 0.5, 0.5, 1.0,
-                "mmorpgcore:melee_damage, 0.15",
-                "minecraft:generic.armor, 2.0, ADD_VALUE");
-        cls(t, "MAGE", "法師", 1.2, 0.5, 0.5, 0.5, 1.0,
-                "mmorpgcore:magic_damage, 0.15",
-                "irons_spellbooks:max_mana, 20.0, ADD_VALUE",
-                "ars_nouveau:ars_nouveau.perk.max_mana, 20.0, ADD_VALUE");
-        cls(t, "ARCHER", "弓箭手", 1.2, 0.5, 0.5, 0.5, 1.0,
-                "mmorpgcore:ranged_damage, 0.15",
-                "mmorpgcore:draw_speed, 0.10");
-        cls(t, "GUNNER", "神槍手", 1.2, 0.5, 0.5, 0.5, 1.0,
-                "mmorpgcore:gun_damage, 0.15",
-                "mmorpgcore:ammo_return, 0.20");
-        cls(t, "CHEF", "廚師", 0.9, 2.0, 0.6, 0.8, 1.0,
-                "mmorpgcore:food_heal, 2.0",
-                "minecraft:generic.max_health, 2.0, ADD_VALUE");
-        cls(t, "MINER", "礦工", 0.8, 0.5, 1.4, 0.5, 1.0,
-                "minecraft:player.block_break_speed, 0.20, ADD_MULTIPLIED_BASE");
-        cls(t, "FARMER", "農夫", 0.8, 0.8, 0.5, 1.4, 1.0,
-                "mmorpgcore:double_harvest, 0.25");
+        cls(t, "NONE", "未選擇", 0.5, List.of(), List.of());
+        cls(t, "WARRIOR", "戰士", 1.2, List.of("STR, 3", "VIT, 2"), List.of(),
+                "1", "mmorpgcore:class_melee, 0.10",
+                "15", "minecraft:generic.armor, 2.0, ADD_VALUE",
+                "30", "mmorpgcore:combo, 0.10",
+                "45", "mmorpgcore:kill_heal, 0.05",
+                "60", "mmorpgcore:combo, 0.15",
+                "80", "mmorpgcore:kill_heal, 0.07",
+                "100", "mmorpgcore:combo, 0.20");
+        cls(t, "ASSASSIN", "刺客", 1.2, List.of("AGI, 3", "STR, 2"), List.of("minecraft:generic.max_health, -4.0, ADD_VALUE"),
+                "1", "mmorpgcore:sneak_attack, 0.25",
+                "15", "minecraft:generic.movement_speed, 0.05, ADD_MULTIPLIED_BASE",
+                "30", "mmorpgcore:sneak_reset, 3",
+                "45", "mmorpgcore:sneak_attack, 0.40",
+                "60", "mmorpgcore:sneak_crit, 1",
+                "80", "minecraft:generic.movement_speed, 0.08, ADD_MULTIPLIED_BASE",
+                "100", "mmorpgcore:sneak_attack, 0.45");
+        cls(t, "GUARDIAN", "守護者", 1.2, List.of("VIT, 4", "STR, 1"), List.of("mmorpgcore:damage_dealt, -0.15", "mmorpgcore:lone_reduction, 0.10"),
+                "1", "mmorpgcore:final_reduction, 0.12",
+                "15", "mmorpgcore:shield_reflect, 0.20",
+                "30", "mmorpgcore:guard_share, 0.20",
+                "45", "minecraft:generic.max_health, 4.0, ADD_VALUE; mmorpgcore:final_reduction, 0.20",
+                "60", "mmorpgcore:guard_share, 0.30",
+                "80", "minecraft:generic.max_health, 6.0, ADD_VALUE",
+                "100", "mmorpgcore:final_reduction, 0.22");
+        cls(t, "ARCHER", "弓箭手", 1.2, List.of("DEX, 4", "AGI, 1"), List.of(),
+                "1", "mmorpgcore:class_ranged, 0.10",
+                "15", "mmorpgcore:draw_speed, 0.10",
+                "30", "mmorpgcore:distance_damage, 0.10",
+                "45", "mmorpgcore:arrow_save, 0.20",
+                "60", "mmorpgcore:distance_damage, 0.15",
+                "80", "mmorpgcore:arrow_save, 0.30",
+                "100", "mmorpgcore:distance_damage, 0.20");
+        cls(t, "MAGE", "法師", 1.2, List.of("INT, 4", "VIT, 1"), List.of(),
+                "1", "mmorpgcore:class_magic, 0.10",
+                "15", "irons_spellbooks:max_mana, 50.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 50.0, ADD_VALUE",
+                "30", "irons_spellbooks:mana_regen, 0.20, ADD_MULTIPLIED_BASE; ars_nouveau:ars_nouveau.perk.mana_regen, 0.20, ADD_MULTIPLIED_BASE",
+                "45", "mmorpgcore:kill_mana, 0.10",
+                "60", "mmorpgcore:class_magic, 0.20",
+                "80", "irons_spellbooks:max_mana, 100.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 100.0, ADD_VALUE",
+                "100", "mmorpgcore:class_magic, 0.25");
+        cls(t, "GUNNER", "神槍手", 1.2, List.of("DEX, 3", "AGI, 2"), List.of(),
+                "1", "mmorpgcore:class_gun, 0.15",
+                "15", "mmorpgcore:ammo_return, 0.10",
+                "30", "mmorpgcore:kill_reload, 0.15",
+                "45", "mmorpgcore:ammo_return, 0.20",
+                "60", "mmorpgcore:class_gun, 0.35",
+                "80", "mmorpgcore:ammo_return, 0.25",
+                "100", "mmorpgcore:class_gun, 0.40");
+        cls(t, "PRIEST", "牧師", 1.2, List.of("VIT, 3", "AGI, 2"), List.of("mmorpgcore:damage_dealt, -0.20", "mmorpgcore:party_heal_vit, 0.0005, ADD_VALUE, 0.05"),
+                "1", "mmorpgcore:party_heal, 0.03; mmorpgcore:party_heal_range, 8",
+                "15", "mmorpgcore:spell_heal, 0.40; mmorpgcore:party_heal_plain, 0.02",
+                "30", "mmorpgcore:party_heal, 0.05; mmorpgcore:party_heal_range, 12",
+                "45", "mmorpgcore:near_death, 0.25",
+                "60", "mmorpgcore:heal_targets, 2",
+                "80", "mmorpgcore:party_heal_range, 16",
+                "100", "mmorpgcore:party_heal, 0.06");
+
+        t.section("ability").blank();
+        t.comment("主職與副職能力的細節數值");
+        for (RpgSetting.Knob k : RpgSetting.ABILITY) {
+            t.comment(k.doc());
+            t.entry(k.key(), num(k.value())).blank();
+        }
+
+        // ------------------------------------------------------------ 副職
+        t.comment("============================================================",
+                " 副職 (job)：廚師 / 礦工 / 農夫 / 漁夫，四個都能練，選一個專精。不加傷害",
+                " per_level = 每升一級累加的效果；lv_10 = 副職 10 級解鎖 (規則與主職相同)",
+                "============================================================",
+                "");
+        job(t, "CHEF", "廚師", List.of(),
+                "10", "mmorpgcore:dish_heal, 0.15",
+                "20", "mmorpgcore:dish_health, 0.10; mmorpgcore:dish_minutes, 3",
+                "30", "mmorpgcore:serve, 1",
+                "40", "mmorpgcore:dish_heal, 0.20; mmorpgcore:dish_minutes, 6",
+                "50", "mmorpgcore:dish_heal, 0.25; mmorpgcore:dish_health, 0.15; mmorpgcore:dish_save, 0.30");
+        job(t, "MINER", "礦工", List.of(),
+                "10", "minecraft:player.block_break_speed, 0.10, ADD_MULTIPLIED_BASE",
+                "20", "mmorpgcore:ore_extra, 0.10",
+                "30", "mmorpgcore:ore_sense, 8",
+                "40", "mmorpgcore:ore_extra, 0.20",
+                "50", "mmorpgcore:ore_sense, 12; minecraft:player.block_break_speed, 0.20, ADD_MULTIPLIED_BASE");
+        job(t, "FARMER", "農夫", List.of("mmorpgcore:double_harvest, 0.01"),
+                "10", "mmorpgcore:breed_extra, 0.10",
+                "20", "mmorpgcore:animal_drops, 0.20",
+                "30", "mmorpgcore:bumper_harvest, 0.05",
+                "40", "mmorpgcore:breed_extra, 0.25",
+                "50", "mmorpgcore:bumper_harvest, 0.10");
+        job(t, "FISHER", "漁夫", List.of(),
+                "10", "mmorpgcore:fishing_speed, 0.15",
+                "20", "mmorpgcore:fish_extra, 0.10",
+                "30", "mmorpgcore:fish_treasure, 0.50",
+                "40", "mmorpgcore:fish_extra, 0.25",
+                "50", "mmorpgcore:fishing_speed, 0.30; mmorpgcore:fish_treasure, 1.0");
+
+        t.section("life").blank();
+        t.comment("專精的副職最多幾級 / 其他副職最多幾級。超過的部分會凍結，換回專精就恢復");
+        t.entry("focus_max_level", "50");
+        t.entry("other_max_level", "20").blank();
+        t.comment("副職升到第 level 級需要多少經驗。1 點經驗大約等於花 1 秒，預設練到 50 級約 5 小時");
+        t.str("cost_formula", "14 * level").blank();
+        for (RpgSetting.Knob k : RpgSetting.LIFE) {
+            t.comment(k.doc());
+            t.entry(k.key(), num(k.value())).blank();
+        }
+        t.comment("廚師：吃一道料理的經驗。可用變數 nutrition (飢餓值)、saturation (飽和度)");
+        t.str("dish_formula", "(nutrition + saturation) * 3").blank();
+        t.comment("料理 = 能吃、是配方做出來的、而且材料裡也有食物，會自動判斷。判斷不到或不想算的，在這裡加物品 ID");
+        t.entry("extra_dishes", "[]");
+        t.entry("exclude_dishes", "[]").blank();
 
         // ------------------------------------------------------------ 經驗來源
         t.comment("============================================================",
-                " 經驗來源 (xp_sources)：這些是「基礎經驗」，之後還會乘上職業倍率、種族加成、加倍券",
+                " 經驗來源 (xp_sources)：這些是「基礎經驗」，之後還會乘上主職倍率、種族加成、加倍券",
                 "============================================================");
         t.section("party").blank();
         t.comment("組隊：/rpg party invite <玩家>，或按 O 開啟面板的「隊伍」分頁。false = 關閉組隊 (多人打怪仍會依傷害分經驗)");
@@ -201,7 +299,7 @@ public final class SettingTemplate {
         t.comment("隊友能不能互相傷害 (含女僕與寵物)。這是預設值，隊長可以在隊伍分頁切換自己隊伍的");
         t.entry("friendly_fire", "false").blank();
         t.section("xp_sources").blank();
-        t.comment("挖礦基礎經驗 / 深板岩礦、下界石英、遠古遺骸的基礎經驗");
+        t.comment("以下的挖礦、農業、飲食經驗只給女僕用；玩家的在 [life]", "挖礦基礎經驗 / 深板岩礦、下界石英、遠古遺骸的基礎經驗");
         t.entry("mining_xp", "12.0");
         t.entry("mining_rich_xp", "18.0").blank();
         t.comment("農作物完全成熟時收成的基礎經驗 / 繁殖動物的基礎經驗");
@@ -225,17 +323,15 @@ public final class SettingTemplate {
                 "預設 \"50 * level\" = 升 1 級要 50、升 2 級要 100 ...");
         t.str("cost_formula", "50 * level").blank();
         t.comment("每次有效行動獲得的熟練經驗",
-                "melee = 近戰命中　ranged = 遠程命中 (槍械依造成的傷害換算，連射不會刷得特別快)　magic = 魔法傷害　craft_life = 挖礦 / 收成 / 吃新料理 / 繁殖");
+                "melee = 近戰命中　ranged = 遠程命中 (槍械依造成的傷害換算，連射不會刷得特別快)　magic = 魔法傷害");
         t.entry("exp_melee", "2.0");
         t.entry("exp_ranged", "3.0");
-        t.entry("exp_magic", "3.0");
-        t.entry("exp_craft_life", "2.0").blank();
+        t.entry("exp_magic", "3.0").blank();
         t.comment("熟練度「每一級」提供的加成 (0.01 = +1%)",
-                "melee / ranged / magic = 該類傷害加成　craft_life = 生活類經驗獲取加成");
+                "melee / ranged / magic = 該類傷害加成");
         t.entry("bonus_per_level_melee", "0.01");
         t.entry("bonus_per_level_ranged", "0.01");
-        t.entry("bonus_per_level_magic", "0.01");
-        t.entry("bonus_per_level_craft_life", "0.01").blank();
+        t.entry("bonus_per_level_magic", "0.01").blank();
 
         // ------------------------------------------------------------ 槍械
         t.comment("============================================================",
@@ -334,6 +430,8 @@ public final class SettingTemplate {
 
         // ------------------------------------------------------------ 面板顯示
         t.section("display").blank();
+        t.comment("按 Tab 的玩家列表要不要顯示等級");
+        t.entry("tab_level", "true").blank();
         t.comment("面板顯示用：下列屬性的數值會以「百分比」顯示，不再顯示一長串小數。",
                 "格式 \"屬性ID, 基準值\"：顯示值 = 數值 / 基準值 x 100%。基準值可省略 (預設 1)。",
                 "例：移動速度原版基礎值 0.1，所以每點 +0.002 會顯示為 +2%；攻擊速度基礎值 4.0。",
@@ -382,9 +480,9 @@ public final class SettingTemplate {
         advClass(t, "MAGE");
         advClass(t, "ARCHER");
         advClass(t, "GUNNER");
-        advClass(t, "CHEF");
-        advClass(t, "MINER");
-        advClass(t, "FARMER");
+        advClass(t, "ASSASSIN");
+        advClass(t, "GUARDIAN");
+        advClass(t, "PRIEST");
         return t;
     }
 
@@ -403,18 +501,33 @@ public final class SettingTemplate {
         t.list("effects", effects).blank();
     }
 
-    private static void cls(ConfigTemplate t, String id, String name,
-                            double combat, double food, double mining, double farming, double magic,
-                            String... effects) {
+    private static String num(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
+
+    /** steps = 等級、效果 (多個用分號隔開)、等級、效果… */
+    private static void steps(ConfigTemplate t, String... steps) {
+        for (int i = 0; i < steps.length; i += 2) t.list("lv_" + steps[i], steps[i + 1].split(";\\s*"));
+        t.blank();
+    }
+
+    private static void effects(ConfigTemplate t, String key, List<String> list) {
+        if (list.isEmpty()) t.entry(key, "[]");
+        else t.list(key, list.toArray(String[]::new));
+    }
+
+    private static void cls(ConfigTemplate t, String id, String name, double combat, List<String> start, List<String> effects, String... steps) {
         t.section("class." + id);
         t.str("display_name", name);
         t.entry("xp_combat", String.valueOf(combat));
-        t.entry("xp_food", String.valueOf(food));
-        t.entry("xp_mining", String.valueOf(mining));
-        t.entry("xp_farming", String.valueOf(farming));
-        t.entry("magic_damage_multiplier", String.valueOf(magic));
-        if (effects.length == 0) t.entry("effects", "[]").blank();
-        else t.list("effects", effects).blank();
+        t.inlineList("start_stats", start.toArray(String[]::new));
+        effects(t, "effects", effects);
+        steps(t, steps);
+    }
+
+    private static void job(ConfigTemplate t, String id, String name, List<String> perLevel, String... steps) {
+        t.section("job." + id);
+        t.str("display_name", name);
+        effects(t, "per_level", perLevel);
+        steps(t, steps);
     }
 
     private static void advClass(ConfigTemplate t, String id) {

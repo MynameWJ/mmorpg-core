@@ -182,8 +182,17 @@ public final class AutoTest {
     static void set(ServerPlayer p, String cls, String stat, int pts) {
         PlayerRpgData d = RpgService.data(p);
         d.setPlayerClass(cls);
+        if (com.mmorpgcore.util.RpgRules.NONE.equals(d.getFocus())) d.setFocus("CHEF");
         d.resetStats();
         if (stat != null) d.setStat(stat, pts);
+        AttributeUpdater.reapply(p);
+    }
+
+    static void life(ServerPlayer p, String job, int level) {
+        PlayerRpgData d = RpgService.data(p);
+        d.setFocus(job);
+        for (String j : com.mmorpgcore.util.RpgRules.JOBS) d.setLifeXp(j, 0);
+        d.setLifeXp(job, RpgSetting.get().jobThreshold(level));
         AttributeUpdater.reapply(p);
     }
 
@@ -226,15 +235,15 @@ public final class AutoTest {
         boolean gun = ModCompat.isLoaded("tacz");
         boolean apothic = ModCompat.isLoaded("apothic_attributes");
         String cls = gun ? "GUNNER" : magic ? "MAGE" : "ARCHER";
-        String other = gun || magic ? "ARCHER" : "MAGE";
+        String other = gun ? "MAGE" : "GUNNER"; // 沒開放的主職，兩個都開放時不測
         String stat = magic && !gun ? "INT" : "DEX";
         String otherStat = stat.equals("INT") ? "DEX" : "INT";
         RpgSetting s = RpgSetting.get();
         List<String> ids = s.stats().stream().map(RpgSetting.StatDef::id).toList();
         check("模式偵測", s.magicMode() == magic && s.gunMode() == gun, s.modeName() + " Apothic=" + apothic);
         List<String> special = s.activeClasses().stream().filter(List.of("MAGE", "ARCHER", "GUNNER")::contains).toList();
-        check("職業組合", special.equals(magic && gun ? List.of("MAGE", "GUNNER") : List.of(cls)), s.activeClasses().toString());
-        check("屬性組合", ids.contains("DEX") == (gun || !magic) && ids.contains("INT") == magic, ids.toString());
+        check("職業組合", s.activeClasses().size() == 5 + (magic ? 1 : 0) + (gun ? 1 : 0) && special.contains("ARCHER") && special.contains("MAGE") == magic && special.contains("GUNNER") == gun, s.activeClasses().toString());
+        check("屬性組合", ids.contains("DEX") && ids.contains("INT") == magic, ids.toString());
 
         step(5, () -> {
             srv(p -> {
@@ -248,14 +257,18 @@ public final class AutoTest {
         });
         step(10, () -> {
             shot("02_create_empty");
-            PacketDistributor.sendToServer(new SelectIdentityPayload("ELF", other));
+            PacketDistributor.sendToServer(new SelectIdentityPayload("ELF", magic && gun ? "XXX" : other, "NONE"));
         });
         step(10, () -> {
-            check("伺服器拒絕未開放職業", !cd().hasIdentity(), other);
-            press("ELF");
-            press(cls);
+            check("伺服器拒絕未開放職業，但種族已選好", !cd().hasIdentity() && "ELF".equals(cd().getRace()) && "NONE".equals(cd().getPlayerClass()), other);
+            press("GUARDIAN");
         });
-        step(10, () -> { shot("03_create_picked"); press("confirm"); });
+        step(6, () -> { shot("03_create_guardian"); press("PRIEST"); });
+        step(6, () -> { shot("03_create_priest"); press(cls); });
+        step(6, () -> { shot("03_create_class"); press("confirm"); });
+        when(() -> cls.equals(cd().getPlayerClass()), () -> { check("主職選完還沒完成", !cd().hasIdentity(), ""); press("FISHER"); });
+        step(6, () -> { shot("03_create_fisher"); press("CHEF"); });
+        step(6, () -> { shot("03_create_job"); press("confirm"); });
         when(() -> cd().hasIdentity(), () -> check("創角", cls.equals(cd().getPlayerClass()) && "ELF".equals(cd().getRace()),
                 cd().getRace() + "/" + cd().getPlayerClass()));
         step(1, () -> srv(p -> {
@@ -267,7 +280,9 @@ public final class AutoTest {
             d.addProficiencyExp("RANGED", 900);
             d.addProficiencyExp("MELEE", 300);
             d.addProficiencyExp("MAGIC", 700);
-            d.addProficiencyExp("CRAFT_LIFE", 120);
+            d.setLifeXp("CHEF", RpgSetting.get().jobThreshold(23) + 50);
+            d.setLifeXp("MINER", RpgSetting.get().jobThreshold(12) + 20);
+            d.setLifeXp("FARMER", RpgSetting.get().jobThreshold(35));
             RpgService.addRawXp(p, 700);
             RpgSync.sync(p);
         }));
@@ -286,9 +301,13 @@ public final class AutoTest {
         when(() -> cd().getStatusPoints() == 54, () -> check("確認配點", cd().getStat(stat) == 2 && cd().getStat("VIT") == 1
                 && cd().getStatusPoints() == 54, "剩 " + cd().getStatusPoints()));
         step(10, () -> { shot("06_stats_applied"); press("tab_PROFS"); });
-        step(10, () -> { shot("07_profs"); press("tab_TALENT"); });
-        step(10, () -> { shot("08_talent"); press("tab_FOOD"); });
-        step(10, () -> { shot("09_food"); press("tab_STATS"); guiScale(4); });
+        step(10, () -> { shot("07_profs"); press("tab_CLASS"); });
+        step(10, () -> { shot("08_class"); press("tab_JOB"); });
+        step(10, () -> { shot("09_job"); press("FARMER"); });
+        step(6, () -> { shot("09_job_farmer"); press("CHEF"); });
+        step(6, () -> press("food"));
+        step(6, () -> { shot("09_food"); press("food"); });
+        step(6, () -> { press("tab_STATS"); guiScale(4); });
         step(10, () -> { shot("10_small_window"); guiScale(3); mc().setScreen(null); });
         step(20, () -> shot("11_hud"));
         step(1, () -> srv(p -> serverChecks(p, magic, apothic, cls, other, stat, otherStat)));
@@ -519,10 +538,9 @@ public final class AutoTest {
 
     /** 耐久 III 鑽石胸甲被同級怪打，每下掉多少耐久。舊 = 耐久跟著怪物等級放大。 */
     private static double mineXp(ServerPlayer p, BlockPos pos) {
-        double was = RpgService.data(p).getXp();
-        int lv = RpgService.data(p).getLevel();
+        double was = RpgService.data(p).getLifeXp("MINER");
         p.gameMode.destroyBlock(pos);
-        return RpgService.data(p).getLevel() > lv ? 999 : RpgService.data(p).getXp() - was;
+        return RpgService.data(p).getLifeXp("MINER") - was;
     }
 
     /** 像玩家一樣用手上的方塊放在 pos。 */
@@ -789,7 +807,10 @@ public final class AutoTest {
             check("能力數值還原", ConfigManager.view(false).getStringList("stat.VIT", "effects", List.of()).get(0).startsWith("minecraft:generic.max_health, 0.5"), admin().state());
             tap("stats_level_bonus");
         });
-        step(5, () -> { shot("36_admin_stats_level"); tap("page_ITEMS"); });
+        step(5, () -> { shot("36_admin_stats_level"); tap("page_CLASSES"); });
+        step(5, () -> { shot("39_admin_classes"); admin().mouseScrolled(admin().width * 0.6, admin().height * 0.5, 0, -8); });
+        step(5, () -> { shot("39_admin_classes2"); tap("page_JOBS"); });
+        step(5, () -> { shot("40_admin_jobs"); tap("page_ITEMS"); });
         step(5, () -> {
             shot("32_admin_items");
             tap("setting|item.reset_race|craft");
@@ -1076,7 +1097,7 @@ public final class AutoTest {
         RpgMobSetting ms = ConfigManager.mob();
         check("指令：擋下錯誤的輸入", formula.equals(ConfigManager.view(false).getRaw("leveling", "xp_formula"))
                 && RpgSetting.get().maxLevel() == 60 && ms.enabled() && ms.strengthFactor(EntityType.WARDEN) == 1.5 / 0.8
-                && ConfigManager.view(true).getInt("general", "balance_version", 0) == ConfigManager.BALANCE_VERSION, "");
+                && ConfigManager.view(true).getInt("general", "balance_version", 0) == ConfigManager.BALANCE_VERSION, formula + " / " + ConfigManager.view(false).getRaw("leveling", "xp_formula") + " 上限 " + RpgSetting.get().maxLevel() + " 監守者 " + ms.strengthFactor(EntityType.WARDEN) + " 版本 " + ConfigManager.view(true).getInt("general", "balance_version", 0));
 
         Path file = ConfigManager.dir().resolve("mob_setting.toml");
         try {
@@ -1105,9 +1126,9 @@ public final class AutoTest {
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
         RpgService.data(p).setRace("DWARF");
         if (stat.equals("DEX")) {
-            set(p, "FARMER", null, 0);
+            set(p, "WARRIOR", null, 0);
             float base = arrowDamage(p, 40);
-            set(p, "FARMER", "DEX", 40);
+            set(p, "WARRIOR", "DEX", 40);
             float dex = arrowDamage(p, 40);
             set(p, "ARCHER", "DEX", 40);
             float archer = arrowDamage(p, 40);
@@ -1115,26 +1136,21 @@ public final class AutoTest {
             check("弓箭手特色增加遠程傷害", archer > dex * 1.02, dex + " → " + archer);
         }
 
-        set(p, "MINER", null, 0);
+        life(p, "FARMER", 0);
         int normal = harvest(p, 200);
-        set(p, "FARMER", null, 0);
+        life(p, "FARMER", 25);
         int farmer = harvest(p, 200);
-        check("農夫雙倍收成", normal == 200 && farmer > 220 && farmer < 290, normal + " → " + farmer);
+        check("農夫雙倍收成", normal < 225 && farmer > normal + 15 && farmer < 300, normal + " → " + farmer);
 
-        set(p, "CHEF", null, 0);
-        p.setHealth(5);
-        ItemStack bread = new ItemStack(Items.BREAD);
-        EventHooks.onItemUseFinish(p, bread, 0, bread);
-        check("廚師進食回血", Math.abs(p.getHealth() - 7) < 0.01, "5 → " + p.getHealth());
-
+        RpgService.data(p).setLevel(15);
         set(p, "WARRIOR", null, 0);
         double armor = p.getAttributeValue(Attributes.ARMOR);
-        set(p, "MINER", null, 0);
+        set(p, "PRIEST", null, 0);
         double after = p.getAttributeValue(Attributes.ARMOR);
-        check("職業特色不會殘留", armor - after == 2, armor + " → " + after);
+        check("職業特色不會殘留", Math.abs(armor - after - 1.95) < 1e-6, armor + " → " + after);
 
         if (!apothic) {
-            set(p, "MINER", "AGI", 100);
+            set(p, "WARRIOR", "AGI", 100);
             Zombie attacker = EntityType.ZOMBIE.create(p.serverLevel());
             attacker.setPos(p.position());
             int dodged = 0;
@@ -1143,7 +1159,7 @@ public final class AutoTest {
                 p.invulnerableTime = 0;
                 if (!p.hurt(p.damageSources().mobAttack(attacker), 1)) dodged++;
             }
-            check("內建閃避 (應約 15%)", dodged > 32 && dodged < 92, dodged + "/400");
+            check("內建閃避 (應約 15%)", dodged > 35 && dodged < 95, dodged + "/400");
         }
 
         // 模組增減後的舊存檔轉換
@@ -1151,12 +1167,13 @@ public final class AutoTest {
         for (String old : List.of("MAGE", "ARCHER", "GUNNER")) {
             set(p, old, "INT", 7);
             RpgService.data(p).setStat("DEX", 5);
-            RpgService.migrateMode(p);
+            RpgService.data(p).setStatusPoints(0);
+            RpgService.migrate(p);
             PlayerRpgData d = RpgService.data(p);
-            String want = setting.isActiveClass(old) ? old : cls;
-            int total = d.getStat("INT") + d.getStat("DEX");
-            boolean statsOk = total == 12 && (setting.isValidStat("INT") || d.getStat("INT") == 0) && (setting.isValidStat("DEX") || d.getStat("DEX") == 0);
-            check("舊角色轉換 " + old, want.equals(d.getPlayerClass()) && statsOk,
+            String want = setting.isActiveClass(old) ? old : "NONE";
+            int total = d.getStat("INT") + d.getStat("DEX") + d.getStatusPoints();
+            boolean statsOk = total == 12 && (setting.isValidStat("INT") || d.getStat("INT") == 0) && d.getStat("DEX") == 5;
+            check("模組增減後免費重選 " + old, want.equals(d.getPlayerClass()) && statsOk,
                     d.getPlayerClass() + " 智力 " + d.getStat("INT") + " 靈巧 " + d.getStat("DEX"));
         }
 
@@ -1168,7 +1185,7 @@ public final class AutoTest {
         check("怪物等級", m.isInitialized() && z.getMaxHealth() > 20, "Lv." + m.getLevel() + " HP " + z.getMaxHealth());
         z.discard();
 
-        set(p, stat.equals("INT") ? "MINER" : "ARCHER", stat, 40);
+        set(p, stat.equals("INT") ? "WARRIOR" : "ARCHER", stat, 40);
         RpgSync.sync(p);
         p.getInventory().add(new ItemStack(Items.ARROW, 16));
         p.setInvulnerable(true);
