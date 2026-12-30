@@ -272,10 +272,117 @@ public final class RpgEventHandlers {
     // =====================================================================
     // 7. 傷害攔截：各類傷害加成 (屬性點 / 種族 / 熟練度 / 職業) 全部來自設定檔
     // =====================================================================
-    private enum DamageKind { MELEE, RANGED, GUN, MAGIC, NONE }
+    private enum DamageKind { MELEE, RANGED, GUN, OTHER_GUN, MAGIC, NONE }
+
+    /** 這一下有沒有人在用 trinket_mods 的道具。沒有的話全部走原本的公式。 */
+    private static boolean trinkets(Entity victim, DamageSource source) {
+        List<String> mods = ConfigManager.mob().trinketMods();
+        return com.mmorpgcore.compat.CurioCompat.uses(victim, mods) || com.mmorpgcore.compat.CurioCompat.uses(source.getEntity(), mods);
+    }
+
+    /** 有用那些道具：我們最先算，道具的減傷、加傷接在後面乘，才不會被上限吃掉。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onDamagePreTrinkets(LivingDamageEvent.Pre event) {
+        com.mmorpgcore.logic.Overview.before(event);
+        long now = event.getEntity().level().getGameTime();
+        while (!LATE.isEmpty() && LATE.peek().time != now) LATE.pop();
+        Late late = new Late(event, now, event.getNewDamage());
+        if (!LATE.isEmpty() && LATE.peek().event.getSource().getEntity() == event.getSource().getEntity()) late.base = Math.min(late.base, LATE.peek().raw); // 打人途中又觸發的追加傷害，以原本那一下為準
+        late.raw = late.base;
+        LATE.push(late);
+        if (trinkets(event.getEntity(), event.getSource())) scale(event);
+    }
 
     @SubscribeEvent
     public static void onDamagePre(LivingDamageEvent.Pre event) {
+        if (!trinkets(event.getEntity(), event.getSource())) scale(event);
+    }
+
+    /** 一次傷害：base = 沒有別的模組插手時應該打多少。 */
+    private static final class Late {
+        final LivingDamageEvent.Pre event;
+        final long time;
+        double raw, base;
+        double power, cut = 1.0D; // 清怪標準線：打折前的傷害、打了幾折
+        double times, given; // 這一下途中，同一隻怪已經吃到的追加傷害：打折前、打折後各是幾倍
+        double rawDamage, givenDamage; // 同上，實際傷害量 (只給面板看)
+        Late(LivingDamageEvent.Pre event, long time, double base) { this.event = event; this.time = time; this.base = base; }
+    }
+    private static final java.util.ArrayDeque<Late> LATE = new java.util.ArrayDeque<>();
+    /** 自動測試用：通知每一下被別的模組乘了幾倍、打折後幾倍。正式版沒有人掛上去。 */
+    public static java.util.function.BiConsumer<Double, Double> onLate = (a, b) -> {};
+
+    private static void scale(LivingDamageEvent.Pre event) {
+        float before = event.getNewDamage();
+        scaleDamage(event);
+        if (before > 0.0F) for (Late l : LATE) if (l.event == event) { l.base *= event.getNewDamage() / before; break; }
+    }
+
+    /** 全部模組都算完之後：別的模組的飾品最後才乘上去的倍數，超過的部分打折。沒戴的人不變。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onDamagePreLast(LivingDamageEvent.Pre event) {
+        while (!LATE.isEmpty() && LATE.peek().event != event) LATE.pop();
+        if (LATE.isEmpty()) return;
+        Late late = LATE.pop();
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player) || event.getEntity() == player || !RpgService.isRealPlayer(player)) return;
+        if (late.base <= 0.0D) return;
+        if (event.getNewDamage() <= 0.0F) { // 有些飾品會讓這一下完全沒傷害，面板也要看得到
+            com.mmorpgcore.logic.Overview.hit(player, event.getEntity(), event.getContainer(), strict(event.getEntity()), late.base, 0.0D, 0.0D);
+            return;
+        }
+        double times = event.getNewDamage() / late.base;
+        Late whole = late; // 追加傷害跟引發它的那一下共用同一份額度
+        for (Late l : LATE) if (l.event.getEntity() == event.getEntity() && l.event.getSource().getEntity() == player) whole = l;
+        List<String> mods = ConfigManager.mob().trinketMods();
+        double limited = times;
+        if (com.mmorpgcore.compat.CurioCompat.wearsOther(player, mods)) {
+            double total = whole.times + times;
+            limited = RpgSetting.get().limitLate(total, com.mmorpgcore.compat.CurioCompat.uses(player, mods), strict(event.getEntity())) - whole.given;
+            limited = Math.min(times, whole == late ? Math.max(limited, Math.min(times, 1.0D)) : Math.max(limited, 0.0D)); // 本來那一下至少算滿
+            if (whole == late && late.givenDamage > 0.0D) { // 這一下途中飾品已經追加過傷害：照實際傷害量合起來打折，追加吃掉的從這一下扣
+                double sum = RpgSetting.get().limitLate(late.rawDamage / late.base + times, com.mmorpgcore.compat.CurioCompat.uses(player, mods), strict(event.getEntity()));
+                limited = Math.clamp(sum - late.givenDamage / late.base, Math.min(times, RpgSetting.get().lateLeast()), times);
+            }
+            if (late.power > 0.0D && late.cut > 0.0D) { // 一次打一群時，飾品多出來的也要在清怪標準線以內
+                double cut = com.mmorpgcore.logic.BurstLimit.crowdLate(player, event.getEntity(), late.power * limited, RpgSetting.get().crowdLine(RpgService.data(player).getLevel()));
+                limited = Math.min(limited, Math.max(limited * cut / late.cut, Math.min(times, 1.0D)));
+            }
+        }
+        whole.times += times;
+        whole.given += limited;
+        whole.rawDamage += late.base * times;
+        whole.givenDamage += late.base * limited;
+        onLate.accept(times, limited);
+        if (whole == late) com.mmorpgcore.logic.Overview.hit(player, event.getEntity(), event.getContainer(), strict(event.getEntity()), late.base, whole.rawDamage / late.base, whole.givenDamage / late.base);
+        if (limited < times) event.setNewDamage((float) (late.base * limited));
+        settled = new Settled(event.getContainer(), whole == late ? null : whole, event.getNewDamage(), limited > 0.0D ? times / limited : 1.0D);
+    }
+
+    /** 我們算完的那一下：outer = 它是哪一下途中追加的 (null = 自己就是主攻擊)。 */
+    private record Settled(net.neoforged.neoforge.common.damagesource.DamageContainer from, Late outer, double expected, double cut) {}
+    private static Settled settled;
+
+    /** 有些模組等全部人算完才改傷害，所以最後以真正扣掉的為準，修正面板的紀錄與追加傷害的帳。 */
+    public static void onDamageDone(LivingDamageEvent.Post event) {
+        Settled s = settled;
+        if (s == null || s.from.getSource() != event.getSource() || s.from.getOriginalDamage() != event.getOriginalDamage()) return;
+        settled = null;
+        double more = event.getNewDamage() + event.getReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION) - s.expected;
+        if (Math.abs(more) < 1.0E-3D * Math.max(1.0D, s.expected)) return;
+        if (s.outer == null) com.mmorpgcore.logic.Overview.fix(s.from, more * s.cut, more);
+        else { s.outer.rawDamage += more * s.cut; s.outer.givenDamage += more; }
+    }
+
+    /** 飾品打折用哪個倍數：Boss、玩家、設成 Boss 的訓練假人用比較嚴的，一般怪與菁英怪用比較寬的。 */
+    private static boolean strict(LivingEntity victim) {
+        return victim instanceof Player || victim instanceof TrainingDummy dummy && dummy.boss()
+                || ConfigManager.mob().tier(victim.getType()) == RpgMobSetting.Tier.BOSS;
+    }
+
+    /** 手上的東西揮出去算不算近戰武器 (面板用，規則跟 classify 相同)。 */
+    public static boolean isMelee(ItemStack held) { return RpgTags.isMeleeWeapon(held) || RpgTags.untaggedMelee(held); }
+
+    private static void scaleDamage(LivingDamageEvent.Pre event) {
         DamageSource source = event.getSource();
         MobLevelData victimData = levelData(event.getEntity());
         if (victimData != null && (source.getEntity() instanceof ServerPlayer || MaidService.data(source.getEntity()) != null)) {
@@ -290,6 +397,9 @@ public final class RpgEventHandlers {
         } else if (MaidService.data(event.getEntity()) != null) {
             limitMobHit(event, event.getEntity(), MaidService.data(event.getEntity()).getLevel());
         }
+        if (victimData != null && source.getEntity() == null && loose(source, event.getOriginalDamage()) && event.getEntity().getKillCredit() instanceof ServerPlayer hunter && com.mmorpgcore.compat.CurioCompat.uses(hunter, ConfigManager.mob().trinketMods())) {
+            event.setNewDamage((float) (event.getNewDamage() * fixedGrowth(event.getEntity()))); // 正在跟玩家打的怪，身上別的模組的侵蝕、隕石
+        }
         if (!(source.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
         if (event.getEntity() == player || ClassAbilities.reflecting()) return; // 不放大自傷與盾牌反彈
 
@@ -298,11 +408,11 @@ public final class RpgEventHandlers {
         double multiplier = 1.0D;
         boolean sureCrit = false;
         GunCompat.Gun gun = GunCompat.fromSource(source, player);
-        DamageKind kind = gun != null ? DamageKind.GUN : classify(source, player);
+        DamageKind kind = gun != null ? DamageKind.GUN : classify(source, player, event.getOriginalDamage());
 
         switch (kind) {
-            case MAGIC -> multiplier = (1.0D + s.virtualBonus(data, "magic_damage")
-                    + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC))
+            case MAGIC -> multiplier = (1.0D + (s.virtualBonus(data, "magic_damage")
+                    + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC)) * s.mageGrowth(data.getPlayerClass(), data.getLevel()))
                     * (1.0D + s.virtualBonus(data, "class_magic")) * ClassAbilities.spread(player, event.getEntity());
             case MELEE -> {
                 ClassAbilities.Strike strike = ClassAbilities.melee(player, data, event.getEntity());
@@ -315,14 +425,24 @@ public final class RpgEventHandlers {
                     + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED))
                     * (1.0D + s.virtualBonus(data, "class_ranged")) * ClassAbilities.distance(data, player, event.getEntity());
             case GUN -> multiplier = gunMultiplier(s, data, gun);
-            case NONE -> { }
+            case OTHER_GUN -> multiplier = com.mmorpgcore.logic.BurstLimit.measuredFactor(player, event.getEntity(), event.getOriginalDamage(), data.getLevel()) * otherGunBonus(s, data);
+            case NONE -> { // 反傷之類寫死的數值。空手、拿工具打人與爆炸不算
+                if (victimData != null && com.mmorpgcore.compat.CurioCompat.uses(player, ConfigManager.mob().trinketMods()) && !source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) && !source.is(DamageTypeTags.IS_EXPLOSION) && !(source.getDirectEntity() instanceof Projectile)) multiplier = fixedGrowth(event.getEntity());
+            }
         }
 
-        if (kind != DamageKind.GUN) multiplier *= Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt")); // 守護者、牧師的代價
+        if (kind != DamageKind.GUN && kind != DamageKind.OTHER_GUN) multiplier *= Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt")); // 守護者、牧師的代價
+
+        if (kind != DamageKind.NONE) multiplier *= ClassAbilities.raceDamage(player, data);
 
         // 武器超過等級時打折 (槍械已在上面換算過)
-        if (kind != DamageKind.GUN && kind != DamageKind.MAGIC) {
+        if (kind != DamageKind.GUN && kind != DamageKind.OTHER_GUN && kind != DamageKind.MAGIC) {
             multiplier *= GearScaling.weaponFactor(player, data.getLevel(), source, event.getEntity(), event.getOriginalDamage());
+        }
+
+        // 法術每一下也一樣：超過的部分照公式打折，不鎖死
+        if (kind == DamageKind.MAGIC && event.getOriginalDamage() > 0.0F) {
+            multiplier *= s.limitSpell(event.getOriginalDamage(), data.getLevel()) / event.getOriginalDamage();
         }
 
         // 夜間 / 地底額外加成 (預設只有惡魔)
@@ -342,6 +462,18 @@ public final class RpgEventHandlers {
 
         if (sureCrit && ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES)) multiplier *= 1.5D; // 有 Apothic 時暴擊由它處理，這裡補上必暴
 
+        // 清怪標準線：近戰的範圍劍技與其他模組的槍，一次打一群時總傷害有上限。法術不受影響，打單隻不變
+        if (kind == DamageKind.MELEE || kind == DamageKind.OTHER_GUN) {
+            double power = event.getOriginalDamage() * multiplier, cut = com.mmorpgcore.logic.BurstLimit.crowd(player, event.getEntity(), power, s.crowdLine(data.getLevel()));
+            for (Late l : LATE) if (l.event == event) { l.power = power; l.cut = cut; break; }
+            multiplier *= cut;
+        }
+
+        else for (Late l : LATE) if (l.event == event) { l.power = event.getOriginalDamage() * multiplier; break; } // 槍與法術本身不受清怪標準線限制，只有飾品多出來的部分要看
+
+        // 每秒傷害標準線：不管是哪個模組的法術或武器，超過正常輸出的部分打折。槍械已經有自己的換算
+        if (kind != DamageKind.GUN && kind != DamageKind.OTHER_GUN) multiplier *= com.mmorpgcore.logic.BurstLimit.factor(player, event.getEntity(), event.getOriginalDamage() * multiplier, s.burstLine(data.getLevel()));
+
         // 等級壓制：怪物等級比「這位玩家」高時，玩家打牠的傷害降低 (隊友依各自的等級計算)
         if (victimData != null) {
             RpgMobSetting ms = ConfigManager.mob();
@@ -353,9 +485,30 @@ public final class RpgEventHandlers {
         }
     }
 
+    /** 沒有主人的傷害裡，哪些是其他模組寫死的：自己的傷害類型，或比原版中毒 (每次 1) 重的魔法傷害。 */
+    private static boolean loose(DamageSource source, float raw) {
+        String mod = namespace(source);
+        return !mod.isEmpty() && !mod.equals("minecraft") && !mod.equals("neoforge") || source.is(net.minecraft.world.damagesource.DamageTypes.MAGIC) && raw > 1.0F;
+    }
+
+    private static double fixedGrowth(LivingEntity mob) {
+        return 1.0D + (com.mmorpgcore.logic.MobScaling.healthGrowth(mob) - 1.0D) * ConfigManager.mob().fixedDamageShare();
+    }
+
     /** 槍械：先換算成符合等級的強度，再加上屬性、熟練度與職業加成。 */
     private static double gunMultiplier(RpgSetting s, PlayerRpgData data, GunCompat.Gun gun) {
-        return s.gunFactor(data.getLevel(), gun)
+        return s.gunFactor(data.getLevel(), gun) * gunBonus(s, data);
+    }
+
+    /** 認不出是槍還是魔法道具的遠程武器：靈巧系與智力系的加成取高的，法師拿到也不吃虧。 */
+    private static double otherGunBonus(RpgSetting s, PlayerRpgData data) {
+        double magic = (1.0D + (s.virtualBonus(data, "magic_damage") + data.getProficiencyLevel(RpgRules.MAGIC) * s.profBonusPerLevel(RpgRules.MAGIC)) * s.mageGrowth(data.getPlayerClass(), data.getLevel()))
+                * (1.0D + s.virtualBonus(data, "class_magic")) * Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt")) * s.gunEarly(data.getLevel());
+        return Math.max(gunBonus(s, data), magic);
+    }
+
+    private static double gunBonus(RpgSetting s, PlayerRpgData data) {
+        return s.gunEarly(data.getLevel())
                 * Math.max(0.0D, 1.0D + s.virtualBonus(data, "ranged_damage") + s.virtualBonus(data, "gun_damage")
                 + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED))
                 * (1.0D + s.virtualBonus(data, "class_gun")) * Math.max(0.0D, 1.0D + s.virtualBonus(data, "damage_dealt"));
@@ -401,9 +554,53 @@ public final class RpgEventHandlers {
         event.setNewDamage((float) damage);
     }
 
+    /**
+     * 其他模組讓怪物這一下變成幾倍。先算完上限與遞減，最後才乘回去：不然減傷飾品減掉的部分會被單下上限吃光，等於沒戴。
+     * 只看用 trinket_mods 道具的人。加傷只有戴著 full_pain_items 的人才算 (其他加傷照樣受上限保護，不會被秒殺)。
+     */
+    private record Pain(long time, Entity attacker, double raw, double ours, double times) {}
+    private static final Map<LivingEntity, Pain> PAIN = new WeakHashMap<>();
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onPainFirst(LivingIncomingDamageEvent event) {
+        PAIN.remove(event.getEntity());
+        if (levelData(event.getSource().getEntity()) == null || !(event.getEntity() instanceof ServerPlayer p) || !com.mmorpgcore.compat.CurioCompat.uses(p, ConfigManager.mob().trinketMods())) return;
+        PAIN.put(p, new Pain(p.level().getGameTime(), event.getSource().getEntity(), event.getAmount(), 1.0D, 1.0D));
+    }
+
+    /** 全部模組都改完之後，除掉本模組的等級倍率，剩下的就是別人加的倍數；傷害先還原成沒加倍的，照正常流程扣護甲。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onPainLast(LivingIncomingDamageEvent event) {
+        Pain p = PAIN.get(event.getEntity());
+        if (p == null || p.raw <= 0.0D) return;
+        double times = event.getAmount() / (p.raw * p.ours);
+        if (times <= 0.0D || times > 0.999D && times < 1.001D || times > 1.0D && !com.mmorpgcore.compat.CurioCompat.wearsAny(event.getEntity(), ConfigManager.mob().fullPainItems())) { PAIN.remove(event.getEntity()); return; }
+        PAIN.put(event.getEntity(), new Pain(p.time, p.attacker, p.raw, p.ours, times));
+        event.setAmount((float) (p.raw * p.ours));
+    }
+
+    /** 單下上限、職業減傷、守護者分擔都算完了，最後才把別人加的倍數乘回去。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onPainDamage(LivingDamageEvent.Pre event) {
+        Pain p = PAIN.remove(event.getEntity());
+        if (p != null && p.time == event.getEntity().level().getGameTime() && p.attacker == event.getSource().getEntity()) event.setNewDamage((float) (event.getNewDamage() * p.times));
+    }
+
+    /** 地獄刃片的處決：它用「沒加成的傷害 x5」蓋掉算好的傷害，怪物血量隨等級變多之後反而打不死。條件是它判定的，結果照它說的：直接打死。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onExecute(LivingDamageEvent.Pre event) {
+        if (!(event.getSource().getEntity() instanceof ServerPlayer p) || levelData(event.getEntity()) == null || !event.getSource().is(DamageTypeTags.IS_PLAYER_ATTACK)) return;
+        if (event.getNewDamage() >= event.getEntity().getHealth() || Math.abs(event.getNewDamage() - event.getOriginalDamage() * 5.0F) > 1.0E-3F) return;
+        if (com.mmorpgcore.compat.CurioCompat.wearsAny(p, EXECUTE_ITEMS)) event.setNewDamage(event.getEntity().getHealth() + event.getEntity().getAbsorptionAmount() + 1.0F);
+    }
+    private static final List<String> EXECUTE_ITEMS = List.of("enigmaticlegacyplus:hell_blade_charm", "enigmaticlegacy:hell_blade_charm");
+
     /** 一次命中：時間、是誰、重擊的部分。 */
     private record Hit(long time, UUID by, double heavy) {}
     private static final Map<LivingEntity, List<Hit>> HITS = new WeakHashMap<>();
+
+    /** 自動測試用：連打很多下量單下傷害時，每一下都當成第一下。 */
+    public static void clearHits(LivingEntity e) { HITS.remove(e); }
 
     /** 被圍毆 (最近 2 秒內還有幾隻別的怪物打到他) 與連續重擊 (同一隻最近幾秒打得多重) 的減傷。share = 這一下佔標準血量多少。 */
     private static double pressure(LivingEntity target, Entity attacker, double share, RpgMobSetting ms) {
@@ -434,10 +631,23 @@ public final class RpgEventHandlers {
     public static void onMobAttack(LivingIncomingDamageEvent event) {
         MobLevelData mob = levelData(event.getSource().getEntity());
         if (mob == null) return;
-        double factor = MobScaling.hitFactor((Mob) event.getSource().getEntity(), mob, event.getAmount(),
+        Pain pain = PAIN.get(event.getEntity());
+        // 打怪的寵物：用加成前的傷害算成長，寵物加傷才不會打折。打玩家：被減過的用減之前的，被加過的照加過的算
+        double raw = pain == null ? event.getEntity() instanceof Mob && com.mmorpgcore.compat.CurioCompat.uses(event.getSource().getEntity(), ConfigManager.mob().trinketMods()) ? Math.min(event.getAmount(), event.getContainer().getOriginalDamage()) : event.getAmount()
+                : com.mmorpgcore.compat.CurioCompat.wearsAny(event.getEntity(), ConfigManager.mob().fullPainItems()) ? pain.raw : Math.max(pain.raw, event.getAmount());
+        double factor = MobScaling.hitFactor((Mob) event.getSource().getEntity(), mob, raw,
                 event.getEntity() instanceof Player, ConfigManager.mob());
         mob.setLastHit(factor);
+        if (pain != null) PAIN.put(event.getEntity(), new Pain(pain.time, pain.attacker, pain.raw, factor, 1.0D));
         if (factor != 1.0D) event.setAmount((float) (event.getAmount() * factor));
+    }
+
+    /** 鐵魔像、女僕這類會自動找怪打的，不要自己跑去打訓練假人。主人正在打的話，寵物照樣會幫忙。 */
+    @SubscribeEvent
+    public static void onTargetDummy(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (!(event.getNewAboutToBeSetTarget() instanceof TrainingDummy dummy)) return;
+        if (event.getEntity() instanceof net.minecraft.world.entity.OwnableEntity pet && pet.getOwner() instanceof LivingEntity owner && owner.getLastHurtMob() == dummy) return;
+        event.setCanceled(true);
     }
 
     /** 內建閃避：同樣只在沒安裝 Apothic Attributes 時生效。 */
@@ -473,8 +683,9 @@ public final class RpgEventHandlers {
 
         RpgSetting s = RpgSetting.get();
         GunCompat.Gun gun = GunCompat.fromSource(source, player);
-        boolean leveled = switch (gun != null ? DamageKind.GUN : classify(source, player)) {
+        boolean leveled = switch (gun != null ? DamageKind.GUN : classify(source, player, event.getOriginalDamage())) {
             case GUN -> onGunHit(player, s, gun, event.getNewDamage());
+            case OTHER_GUN -> RpgService.addProficiency(player, RpgRules.RANGED, s.profExpPerHit(RpgRules.RANGED) * Math.min(1.0D, event.getNewDamage() / (s.gunTarget(RpgService.data(player).getLevel()) * otherGunBonus(s, RpgService.data(player)))));
             case MELEE -> RpgService.addProficiency(player, RpgRules.MELEE, s.profExpPerHit(RpgRules.MELEE));
             case RANGED -> RpgService.addProficiency(player, RpgRules.RANGED, s.profExpPerHit(RpgRules.RANGED));
             case MAGIC -> RpgService.addProficiency(player, RpgRules.MAGIC, s.profExpPerHit(RpgRules.MAGIC));
@@ -483,6 +694,7 @@ public final class RpgEventHandlers {
         if (leveled) RpgSync.sync(player);
 
         // 生命偷取：有 Apothic Attributes 時由它的屬性處理 (種族設定檔已加上該屬性)，否則在此手動回血
+        ClassAbilities.bloodPact(player, event.getEntity(), event.getNewDamage());
         double steal = s.virtualBonus(RpgService.data(player), "life_steal");
         if (steal > 0.0D && ModCompat.lifeSteal().isEmpty()) {
             float heal = (float) (event.getNewDamage() * steal);
@@ -490,18 +702,101 @@ public final class RpgEventHandlers {
         }
     }
 
-    private static DamageKind classify(DamageSource source, ServerPlayer player) {
+    private static DamageKind classify(DamageSource source, ServerPlayer player, float raw) {
         if (isMagic(source)) return DamageKind.MAGIC;
 
         Entity direct = source.getDirectEntity();
+        if (otherGun(source, player, raw)) return DamageKind.OTHER_GUN;
         if (direct instanceof AbstractArrow
                 || (direct instanceof Projectile && holdsRangedWeapon(player))) {
             return DamageKind.RANGED;
         }
-        if (direct == player && RpgTags.isMeleeWeapon(player.getMainHandItem())) {
+        if (direct == player && (RpgTags.isMeleeWeapon(player.getMainHandItem()) || swungUntagged(source, player))) {
             return DamageKind.MELEE;
         }
         return DamageKind.NONE;
+    }
+
+    /** 玩家最近一次真的揮手攻擊是哪一刻；投射物是拿著什麼的時候射出去的 (true = 近戰武器)。 */
+    private static final Map<Player, Integer> SWING = new WeakHashMap<>();
+    private static final Map<Entity, Boolean> SHOT_WITH_MELEE = new WeakHashMap<>();
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onSwing(net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) SWING.put(p, p.server.getTickCount());
+    }
+
+    @SubscribeEvent
+    public static void onShot(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
+        if (!e.getLevel().isClientSide() && e.getEntity() instanceof Projectile q && q.getOwner() instanceof ServerPlayer p) SHOT_WITH_MELEE.put(q, RpgTags.isMeleeWeapon(p.getMainHandItem()));
+    }
+
+    /** 揮沒登記標籤的武器時，用的是那個模組自己的傷害類型 (例如破甲戰錘)，不是原版的玩家攻擊。 */
+    public static boolean ownType(DamageSource source, ServerPlayer player) {
+        String mod = namespace(source);
+        ItemStack held = player.getMainHandItem();
+        return !mod.isEmpty() && !mod.equals("minecraft") && !mod.equals("neoforge") && source.getDirectEntity() == player && !isMagic(source)
+                && mod.equals(BuiltInRegistries.ITEM.getKey(held.getItem()).getNamespace()) && SWING.getOrDefault(player, -1) == player.server.getTickCount()
+                && !RpgTags.isMeleeWeapon(held) && RpgTags.untaggedMelee(held);
+    }
+
+    /** 作者沒登記近戰標籤的武器：真的揮了手、而且物品自己加攻擊力就算近戰。鎬、鏟、鋤維持不算。 */
+    private static boolean swungUntagged(DamageSource source, ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        return (source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) || ownType(source, player))
+                && SWING.getOrDefault(player, -1) == player.server.getTickCount() && RpgTags.untaggedMelee(held);
+    }
+
+    private static boolean meleeItem(ItemStack stack) {
+        return RpgTags.isMeleeWeapon(stack) || stack.getAttributeModifiers().modifiers().stream().anyMatch(m -> m.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
+    }
+
+    /** 其他模組的槍：沒有揮手卻打出玩家攻擊，或是模組自己的子彈。看開槍當下拿什麼，換武器、槍壞掉都不影響。 */
+    private static boolean otherGun(DamageSource source, ServerPlayer player, float raw) {
+        Entity direct = source.getDirectEntity();
+        if (direct == null || direct instanceof AbstractArrow) return false;
+        if (direct == player) {
+            ItemStack held = player.getMainHandItem();
+            String item = BuiltInRegistries.ITEM.getKey(held.getItem()).getNamespace();
+            if (item.equals("minecraft") || meleeItem(held)) return false;
+            return namespace(source).equals(item) || source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) && SWING.getOrDefault(player, -1) != player.server.getTickCount();
+        }
+        if (!(direct instanceof Projectile)) { // 有些槍模組的子彈不是標準投射物：跟手上的武器同一個模組才算
+            String mod = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).getNamespace();
+            return !(direct instanceof LivingEntity) && !mod.equals("minecraft") && mod.equals(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).getNamespace()) && !meleeItem(player.getMainHandItem());
+        }
+        return direct instanceof Projectile && !BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).getNamespace().equals("minecraft") && !SHOT_WITH_MELEE.getOrDefault(direct, false);
+    }
+
+    private static String namespace(DamageSource source) { return source.typeHolder().unwrapKey().map(k -> k.location().getNamespace()).orElse(""); }
+
+    private static Object magicKey;
+    private static java.util.Set<String> magicMods = java.util.Set.of();
+
+    /** 魔法模組 = 自己的傷害類型裡，至少三分之一 (含女巫抗性) 被標成魔法，而且作者自己明確標了 2 種以上。只有陽光、聖水這類標記的不算。 */
+    static java.util.Set<String> magicMods(net.minecraft.core.RegistryAccess access) {
+        var reg = access.registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE);
+        if (magicKey == reg) return magicMods;
+        java.util.Map<String, int[]> count = new java.util.HashMap<>();
+        reg.holders().forEach(h -> {
+            int[] n = count.computeIfAbsent(h.key().location().getNamespace(), k -> new int[3]);
+            n[0]++;
+            if (h.is(RpgTags.C_IS_MAGIC) || h.is(RpgTags.NEO_IS_MAGIC)) n[2]++;
+            if (h.is(RpgTags.C_IS_MAGIC) || h.is(RpgTags.NEO_IS_MAGIC) || h.is(DamageTypeTags.WITCH_RESISTANT_TO)) n[1]++;
+        });
+        java.util.Set<String> out = new java.util.HashSet<>();
+        count.forEach((k, n) -> { if (!k.equals("minecraft") && (n[2] >= 5 || n[2] >= 2 && n[1] * 3 >= n[0])) out.add(k); });
+        magicKey = reg;
+        return magicMods = out;
+    }
+
+    /** 沒標到的傷害，只有來自魔法模組才算魔法。揮近戰武器、射箭、拿弓都不算。 */
+    private static boolean fromMagicMod(DamageSource source) {
+        if (!(source.getEntity() instanceof ServerPlayer p)) return false;
+        Entity direct = source.getDirectEntity();
+        if (source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) || direct instanceof AbstractArrow) return false;
+        java.util.Set<String> mods = magicMods(p.level().registryAccess());
+        return mods.contains(namespace(source)) || direct != null && direct != p && mods.contains(BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType()).getNamespace());
     }
 
     private static boolean holdsRangedWeapon(Player player) {
@@ -512,7 +807,7 @@ public final class RpgEventHandlers {
     static boolean isMagic(DamageSource source) {
         if (source.is(DamageTypeTags.WITCH_RESISTANT_TO)
                 || source.is(RpgTags.C_IS_MAGIC)
-                || source.is(RpgTags.NEO_IS_MAGIC)) {
+                || source.is(RpgTags.NEO_IS_MAGIC) || fromMagicMod(source)) {
             return true;
         }
         Optional<ResourceKey<DamageType>> key = source.typeHolder().unwrapKey();

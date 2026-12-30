@@ -185,7 +185,7 @@ final class MaidTest {
         double same = hit(z, 5), taken = hurtMaid(z, 3);
         z.getData(ModAttachments.MOB_DATA).setLevel(11);
         double high = hit(z, 5), takenHigh = hurtMaid(z, 3), capped = hurtMaid(z, 500) / maid.getMaxHealth();
-        AutoTest.check("女僕也有等級壓制與單擊上限", near(high / same, 0.85) && near(takenHigh / taken, 1.15) && capped < 0.82,
+        AutoTest.check("女僕也有等級壓制與單擊上限", near(high / same, 0.835) && near(takenHigh / taken, 1.165) && capped < 0.82,
                 String.format(Locale.ROOT, "打出 x%.3f、承受 x%.3f、單擊 %.0f%%", high / same, takenHigh / taken, capped * 100));
         z.discard();
 

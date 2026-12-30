@@ -15,7 +15,9 @@ public final class RpgRules {
     public static final String ELF = "ELF";
     public static final String DWARF = "DWARF";
     public static final String DEMON = "DEMON";
-    public static final List<String> RACES = List.of(HUMAN, ELF, DWARF, DEMON);
+    public static final String ORC = "ORC";
+    public static final String ANGEL = "ANGEL";
+    public static final List<String> RACES = List.of(HUMAN, ELF, DWARF, DEMON, ORC, ANGEL);
 
     // 職業代碼
     public static final String WARRIOR = "WARRIOR";
@@ -63,6 +65,20 @@ public final class RpgRules {
             case MAGIC -> "魔法";
             case CRAFT_LIFE -> "生活";
             default -> key;
+        };
+    }
+
+    /** 主職的代表色，和 client.Theme.accent 相同；伺服器也用得到，所以放這裡。 */
+    public static int classColor(String id) {
+        return switch (id) {
+            case WARRIOR -> 0xF07A6A;
+            case ASSASSIN -> 0xC08CFF;
+            case GUARDIAN -> 0xF0C050;
+            case ARCHER -> 0x86D86E;
+            case MAGE -> 0x9A90FF;
+            case GUNNER -> 0x62C8E8;
+            case PRIEST -> 0xFFE9A8;
+            default -> 0xFFFFFF;
         };
     }
 

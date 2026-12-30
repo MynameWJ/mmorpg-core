@@ -75,6 +75,8 @@ final class Theme {
             case RpgRules.ELF -> "elf";
             case RpgRules.DWARF -> "dwarf";
             case RpgRules.DEMON -> "demon";
+            case RpgRules.ORC -> "orc";
+            case RpgRules.ANGEL -> "angel";
             case RpgRules.WARRIOR, RpgRules.MELEE -> "warrior";
             case RpgRules.MAGE, RpgRules.MAGIC -> "mage";
             case RpgRules.ARCHER, RpgRules.RANGED -> "archer";
@@ -104,6 +106,49 @@ final class Theme {
         RenderSystem.enableBlend();
         g.blit(tex, x, y, size, size, 0F, 0F, 96, 96, 96, 96);
         RenderSystem.disableBlend();
+    }
+
+    /** 每個種族、主職、副職的代表色。 */
+    static int accent(String id) {
+        return switch (id) {
+            case RpgRules.HUMAN -> 0xFFF0A860;
+            case RpgRules.ELF -> 0xFF8FDC6A;
+            case RpgRules.DWARF -> 0xFFE8904A;
+            case RpgRules.DEMON -> 0xFFF25C6A;
+            case RpgRules.ORC -> 0xFF9CC04E;
+            case RpgRules.ANGEL -> 0xFFFFE28A;
+            case RpgRules.WARRIOR, RpgRules.MELEE, "STR" -> 0xFFF07A6A;
+            case RpgRules.ASSASSIN -> 0xFFC08CFF;
+            case RpgRules.GUARDIAN -> 0xFFF0C050;
+            case RpgRules.ARCHER, RpgRules.RANGED, RpgRules.DEX -> 0xFF86D86E;
+            case RpgRules.MAGE, RpgRules.MAGIC, RpgRules.INT -> 0xFF9A90FF;
+            case RpgRules.GUNNER, "AGI" -> 0xFF62C8E8;
+            case RpgRules.PRIEST -> 0xFFFFE9A8;
+            case "VIT" -> 0xFFFF8FAE;
+            case RpgRules.CHEF -> 0xFFFFB060;
+            case RpgRules.MINER -> 0xFF70BEF0;
+            case RpgRules.FARMER -> 0xFFDCC85A;
+            case RpgRules.FISHER -> 0xFF5CD0C8;
+            default -> GOLD;
+        };
+    }
+
+    private static final int ART_W = 256, ART_H = 256;
+    private static final Map<String, ResourceLocation> ART = new HashMap<>();
+
+    /** 立繪：填滿整個區域，多出來的上下或左右裁掉 (直向優先保留上半身)。 */
+    static void portrait(GuiGraphics g, String id, int x, int y, int w, int h) {
+        ResourceLocation tex = ART.computeIfAbsent(id, k -> RpgRules.id("textures/gui/art/" + iconFile(k) + ".png"));
+        double zoom = Math.max((double) w / ART_W, (double) h / ART_H);
+        int uw = (int) Math.min(ART_W, Math.round(w / zoom)), vh = (int) Math.min(ART_H, Math.round(h / zoom));
+        g.blit(tex, x, y, w, h, (ART_W - uw) / 2F, (ART_H - vh) / 4F, uw, vh, ART_W, ART_H);
+    }
+
+    /** 把大圖最上面一排的背景色往上延伸。 */
+    static void artTop(GuiGraphics g, String id, int x, int y, int w, int h) {
+        if (h <= 0) return;
+        ResourceLocation tex = ART.computeIfAbsent(id, k -> RpgRules.id("textures/gui/art/" + iconFile(k) + ".png"));
+        g.blit(tex, x, y, w, h, 0F, 0F, ART_W, 1, ART_W, ART_H);
     }
 
     static void item(GuiGraphics g, ItemStack stack, int x, int y, float scale) {

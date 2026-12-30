@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:race_orc",
+  "display": {
+    "icon": {
+      "id": "minecraft:blaze_powder"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.hurt_rage.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.hurt_rage.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -120,6 +120,17 @@ public final class LiveServer {
     private static void order(String who, String cmd) { write("cmd_" + who + "_" + SENT.merge(who, 1, Integer::sum), cmd); }
 
     /** 下指令並等回覆。 */
+    private static String waited = "";
+
+    /** 伺服器忙的時候畫面會晚一點才換頁：等按鈕出現再點，最多 15 秒。 */
+    private static boolean pressWhenShown(String who, String order) throws Exception {
+        long t = System.currentTimeMillis();
+        boolean hit;
+        while (!(hit = ask(who, order).equals("true")) && System.currentTimeMillis() - t < 15000) sleep(300);
+        waited = "等畫面 " + (System.currentTimeMillis() - t) + " 毫秒";
+        return hit;
+    }
+
     private static String ask(String who, String cmd) {
         order(who, cmd);
         Path f = DIR.resolve("ack_" + who + "_" + SENT.get(who));
@@ -142,7 +153,7 @@ public final class LiveServer {
             int n = i;
             on(() -> { points[n] = d.getStatusPoints(); levels[n] = d.getLevel(); return 0; });
             ok("舊存檔登入 " + WHO.get(i), d.getVersion() == 2 && d.getPlayerClass().equals("NONE") && d.getFocus().equals("NONE") && points[i] == RpgSetting.get().totalPointsForLevel(levels[i]),
-                    "Lv." + levels[i] + " " + d.getRace() + "，退還 " + points[i] + " 點，血 " + p(WHO.get(i)).getMaxHealth());
+                    "食物 " + d.getEatenFoods().size() + " 種，熟練 " + com.mmorpgcore.util.RpgRules.PROFS.stream().map(k -> k + " " + Math.round(d.getProficiencyExp(k)) + " (Lv" + d.getProficiencyLevel(k) + ")").toList() + "，Lv." + levels[i] + " " + d.getRace() + "，退還 " + points[i] + " 點，血 " + p(WHO.get(i)).getMaxHealth());
         }
         ask("S2", "shot live_login");
         // 每個人用介面選主職與副職
@@ -151,13 +162,18 @@ public final class LiveServer {
             ask(w, "screen");
             sleep(700);
             if (i == 0) ask(w, "shot live_reselect");
-            ok(w + " 點主職 " + CLS.get(i), ask(w, "press " + CLS.get(i)).equals("true"), "");
+            if (RpgService.data(p(w)).getRace().equals("NONE")) { // RPG系統升級.bat 會清掉種族
+                ok(w + " 重選種族", pressWhenShown(w, "press HUMAN"), waited);
+                sleep(300);
+                ask(w, "press confirm");
+                sleep(500);
+            }
+            ok(w + " 點主職 " + CLS.get(i), pressWhenShown(w, "press " + CLS.get(i)), waited);
             sleep(300);
             ask(w, "press confirm");
             int n = i;
-            until(5, () -> RpgService.data(p(w)).getPlayerClass().equals(CLS.get(n)));
             sleep(500);
-            ok(w + " 點副職 " + JOB.get(i), ask(w, "press " + JOB.get(i)).equals("true"), "");
+            ok(w + " 點副職 " + JOB.get(i), pressWhenShown(w, "press " + JOB.get(i)), waited);
             sleep(300);
             ask(w, "press confirm");
             ok(w + " 重選完成", until(5, () -> RpgService.data(p(w)).hasIdentity()), RpgService.data(p(w)).getPlayerClass() + "/" + RpgService.data(p(w)).getFocus() + "，" + JOB.get(i) + " Lv." + RpgSetting.get().jobLevel(RpgService.data(p(w)), JOB.get(i)));

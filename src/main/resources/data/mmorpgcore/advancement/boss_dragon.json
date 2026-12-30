@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss",
+  "display": {
+    "icon": {
+      "id": "minecraft:dragon_head"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_dragon.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_dragon.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

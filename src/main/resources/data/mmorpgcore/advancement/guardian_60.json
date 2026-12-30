@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:guardian_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:shield"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.guardian_60.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.guardian_60.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

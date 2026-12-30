@@ -230,7 +230,7 @@ public final class ModCommands {
     private static int help(CommandSourceStack src) {
         String[][] rows = {
                 {"difficulty ", "查看或調整難度 (玩家 / 一般 / 菁英 / Boss)"},
-                {"suppression ", "等級壓制，每級百分之幾 (例 1.5)"},
+                {"suppression ", "等級壓制，每級百分之幾 (例 1.65)"},
                 {"tier ", "把某種怪設為一般 / 菁英 / Boss / 關閉等級"},
                 {"list setting", "瀏覽玩家設定"}, {"list mob", "瀏覽怪物設定"},
                 {"set setting ", "修改玩家設定"}, {"set mob ", "修改怪物設定"},
@@ -258,7 +258,7 @@ public final class ModCommands {
                     + (i == 0 ? "" : String.format(" §7→ 血量與傷害 x%.2f (另加等級成長)", v / player));
             src.sendSuccess(() -> line(text, "/rpg admin difficulty " + g + " "), false);
         }
-        double sup = f.getDouble("difficulty", "suppression_per_level", 0.015D) * 100.0D;
+        double sup = f.getDouble("difficulty", "suppression_per_level", 0.0165D) * 100.0D;
         src.sendSuccess(() -> line(String.format("§e等級壓制 §f每級 %.2f%%", sup), "/rpg admin suppression "), false);
         return 1;
     }

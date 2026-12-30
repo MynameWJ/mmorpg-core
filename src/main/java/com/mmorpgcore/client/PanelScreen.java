@@ -21,6 +21,8 @@ abstract class PanelScreen extends Screen {
     }
 
     protected static final int PAD = 6;
+    /** 自動測試用：假裝滑鼠在這裡 (虛擬座標)，平常是 null。 */
+    public static int[] pointer;
 
     protected final List<Hit> hits = new ArrayList<>();
     protected List<Component> tooltip;
@@ -74,6 +76,7 @@ abstract class PanelScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
+        if (pointer != null) { mouseX = Math.round(ox + pointer[0] * scale); mouseY = Math.round(oy + pointer[1] * scale); }
         mx = (int) ((mouseX - ox) / scale);
         my = (int) ((mouseY - oy) / scale);
         hits.clear();

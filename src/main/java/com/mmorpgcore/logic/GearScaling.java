@@ -47,7 +47,8 @@ public final class GearScaling {
             return original <= 0.0 ? 1.0 : s.limitBow(original, level) / original;
         }
         if (source.getDirectEntity() != attacker || !(attacker.level() instanceof ServerLevel server)) return 1.0;
-        if (!source.is(DamageTypes.PLAYER_ATTACK) && !source.is(DamageTypes.MOB_ATTACK) && !source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)) return 1.0;
+        if (!source.is(DamageTypes.PLAYER_ATTACK) && !source.is(DamageTypes.MOB_ATTACK) && !source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
+                && !(attacker instanceof net.minecraft.server.level.ServerPlayer p && com.mmorpgcore.event.RpgEventHandlers.ownType(source, p))) return 1.0;
         double power = EnchantmentHelper.modifyDamage(server, attacker.getWeaponItem(), victim, source,
                 (float) withoutOwn(attacker, Attributes.ATTACK_DAMAGE));
         // 慢的武器單下比較痛是正常的；怪物受傷後有無敵時間，所以攻速超過 2 不再加算

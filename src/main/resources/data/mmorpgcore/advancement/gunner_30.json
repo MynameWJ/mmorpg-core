@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:root_class",
+  "display": {
+    "icon": {
+      "id": "minecraft:gunpowder"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.gunner_30.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.gunner_30.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

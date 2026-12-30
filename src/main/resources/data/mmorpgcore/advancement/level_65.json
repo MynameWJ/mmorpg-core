@@ -1,0 +1,26 @@
+{
+  "parent": "mmorpgcore:level_60",
+  "display": {
+    "icon": {
+      "id": "minecraft:blaze_rod"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.level_65.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.level.description",
+      "with": [
+        "65"
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

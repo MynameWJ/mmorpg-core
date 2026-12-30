@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:stat_50",
+  "display": {
+    "icon": {
+      "id": "minecraft:iron_axe"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.stat_str.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.stat_str.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

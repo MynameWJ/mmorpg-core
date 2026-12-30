@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:proficiency_max",
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_sword"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.prof_melee.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.prof_melee.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

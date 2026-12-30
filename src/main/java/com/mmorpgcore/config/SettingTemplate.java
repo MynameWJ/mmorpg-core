@@ -70,14 +70,14 @@ public final class SettingTemplate {
         t.entry("max_levels_per_gain", "2").blank();
         t.comment("升級所需經驗公式：目前等級為 level 時，升到下一級需要多少經驗。",
                 "可用變數：level (目前等級)、max_level (最高等級)",
-                "預設 = 100 + level*50 + level^2*2  (Lv1→2 需 152，Lv59→60 需 10,000+)",
+                "預設 = (100 + level*50 + level^2*2) x (20 級以後每級多 3%)  (Lv1→2 需 152，Lv59→60 約 21,800)",
                 "平衡範例 (想改就整行替換)：",
-                "  平緩成長 (預設)  : \"100 + level * 50 + level ^ 2 * 2\"",
+                "  平緩成長 (舊預設) : \"100 + level * 50 + level ^ 2 * 2\"",
                 "  指數成長 (後期很肝) : \"120 * 1.09 ^ level\"",
                 "  接近線性 (輕鬆)    : \"200 * level\"",
                 "  前期快、後期緩衝   : \"80 * level ^ 1.6 + 100\"",
                 "  每 10 級一個門檻   : \"100 + level * 50 + floor(level / 10) * 400\"");
-        t.str("xp_formula", "100 + level * 50 + level ^ 2 * 2").blank();
+        t.str("xp_formula", "(100 + level * 50 + level ^ 2 * 2) * (1 + max(0, level - 20) * 0.03)").blank();
 
         // ------------------------------------------------------------ 屬性點
         t.section("stat_points").blank();
@@ -96,7 +96,7 @@ public final class SettingTemplate {
         t.comment("每升一級自動獲得的基礎能力，不用花屬性點 (1 級 = 0)。格式與下方屬性相同：\"屬性ID, 每級數值, 運算方式, 最大總量\"",
                 "預設每級 +0.25 最大生命、+0.02 護甲，60 級約 +15 血、+1.2 護甲，等級上限調高時會繼續加。",
                 "改最大生命時，mob_setting.toml 的 standard_health_per_level 要跟著加一樣多，怪物的單下上限才會同步。",
-                "Minecraft 本身限制最大生命 1024、護甲 30，超過的部分沒有作用");
+                "最大生命的上限已由本模組解除；Minecraft 本身限制護甲 30，超過的部分沒有作用");
         t.section("level_bonus");
         t.list("effects", "minecraft:generic.max_health, 0.25, ADD_VALUE", "minecraft:generic.armor, 0.02, ADD_VALUE, 10").blank();
 
@@ -125,34 +125,40 @@ public final class SettingTemplate {
 
         // ------------------------------------------------------------ 種族
         t.comment("============================================================",
-                " 種族 (race)：選定後常駐生效。種族代碼固定為 HUMAN / ELF / DWARF / DEMON",
+                " 種族 (race)：選定後常駐生效。種族代碼固定為 HUMAN / ELF / DWARF / DEMON / ORC / ANGEL",
                 " display_name = 顯示名稱；effects = 效果清單 (格式同上，數值不乘點數)",
                 "============================================================",
                 "");
         race(t, "HUMAN", "人類",
                 "mmorpgcore:xp_bonus, 0.10",
                 "minecraft:generic.max_health, 2.0, ADD_VALUE",
-                "mmorpgcore:melee_damage, 0.05",
-                "mmorpgcore:ranged_damage, 0.05",
-                "mmorpgcore:magic_damage, 0.05");
+                "mmorpgcore:damage_dealt, 0.03");
         race(t, "ELF", "精靈",
-                "minecraft:generic.movement_speed, 0.10, ADD_MULTIPLIED_BASE",
+                "minecraft:generic.movement_speed, 0.05, ADD_MULTIPLIED_BASE",
                 "minecraft:generic.max_health, -2.0, ADD_VALUE",
                 "irons_spellbooks:mana_regen, 0.20, ADD_MULTIPLIED_BASE",
                 "ars_nouveau:ars_nouveau.perk.mana_regen, 0.20, ADD_MULTIPLIED_BASE",
-                "mmorpgcore:ranged_damage, 0.10",
-                "mmorpgcore:magic_damage, 0.10");
+                "mmorpgcore:class_ranged, 0.05",
+                "mmorpgcore:class_gun, 0.05",
+                "mmorpgcore:class_magic, 0.05");
         race(t, "DWARF", "矮人",
                 "minecraft:player.block_break_speed, 0.25, ADD_MULTIPLIED_BASE",
-                "minecraft:generic.armor, 2.0, ADD_VALUE",
+                "mmorpgcore:final_reduction, 0.04",
                 "minecraft:generic.knockback_resistance, 0.3, ADD_VALUE",
                 "minecraft:generic.movement_speed, -0.05, ADD_MULTIPLIED_BASE");
         race(t, "DEMON", "惡魔",
-                "apothic_attributes:life_steal, 0.02, ADD_VALUE",
-                "mmorpgcore:life_steal, 0.02",
-                "mmorpgcore:night_damage, 0.12");
-        t.comment("提醒：惡魔的生命偷取有兩條。有安裝 Apothic Attributes 時用它的屬性，沒安裝時才由本模組補上，不會重複。",
-                "");
+                "mmorpgcore:blood_pact, 0.03",
+                "mmorpgcore:blood_rage, 0.08",
+                "mmorpgcore:heal_taken, -0.20");
+        race(t, "ORC", "獸人",
+                "mmorpgcore:hurt_rage, 0.10",
+                "minecraft:generic.max_health, 2.0, ADD_VALUE",
+                "minecraft:generic.movement_speed, -0.03, ADD_MULTIPLIED_BASE");
+        race(t, "ANGEL", "天使",
+                "mmorpgcore:heal_aura, 0.10",
+                "mmorpgcore:fall_reduction, 0.50",
+                "minecraft:generic.max_health, -2.0, ADD_VALUE");
+        t.comment("種族能力的細節 (血契每秒上限、狂血與蠻怒的秒數) 在下面的 [ability]。", "");
 
         // ------------------------------------------------------------ 職業
         t.comment("============================================================",
@@ -167,27 +173,27 @@ public final class SettingTemplate {
                 "");
         cls(t, "NONE", "未選擇", 0.5, List.of(), List.of());
         cls(t, "WARRIOR", "戰士", 1.2, List.of("STR, 3", "VIT, 2"), List.of(),
-                "1", "mmorpgcore:class_melee, 0.10",
-                "15", "minecraft:generic.armor, 2.0, ADD_VALUE",
-                "30", "mmorpgcore:combo, 0.10",
-                "45", "mmorpgcore:kill_heal, 0.05",
-                "60", "mmorpgcore:combo, 0.15",
+                "1", "mmorpgcore:class_melee, 0.10; mmorpgcore:heavy_guard, 0.40",
+                "15", "minecraft:generic.armor, 2.0, ADD_VALUE; mmorpgcore:heavy_guard, 0.70",
+                "30", "mmorpgcore:combo, 0.10; mmorpgcore:heavy_guard, 0.72",
+                "45", "mmorpgcore:kill_heal, 0.05; mmorpgcore:heavy_guard, 0.74",
+                "60", "mmorpgcore:combo, 0.15; mmorpgcore:heavy_guard, 0.76",
                 "80", "mmorpgcore:kill_heal, 0.07",
                 "100", "mmorpgcore:combo, 0.20");
         cls(t, "ASSASSIN", "刺客", 1.2, List.of("AGI, 3", "STR, 2"), List.of("minecraft:generic.max_health, -4.0, ADD_VALUE"),
-                "1", "mmorpgcore:sneak_attack, 0.25",
-                "15", "minecraft:generic.movement_speed, 0.05, ADD_MULTIPLIED_BASE",
-                "30", "mmorpgcore:sneak_reset, 3",
+                "1", "mmorpgcore:sneak_attack, 0.25; mmorpgcore:class_melee, 0.20; mmorpgcore:heavy_guard, 0.30; mmorpgcore:final_reduction, 0.10",
+                "15", "minecraft:generic.movement_speed, 0.05, ADD_MULTIPLIED_BASE; mmorpgcore:final_reduction, 0.08",
+                "30", "mmorpgcore:sneak_reset, 3; mmorpgcore:class_melee, 0.30; mmorpgcore:final_reduction, 0",
                 "45", "mmorpgcore:sneak_attack, 0.40",
                 "60", "mmorpgcore:sneak_crit, 1",
                 "80", "minecraft:generic.movement_speed, 0.08, ADD_MULTIPLIED_BASE",
                 "100", "mmorpgcore:sneak_attack, 0.45");
-        cls(t, "GUARDIAN", "守護者", 1.2, List.of("VIT, 4", "STR, 1"), List.of("mmorpgcore:damage_dealt, -0.15", "mmorpgcore:lone_reduction, 0.10"),
-                "1", "mmorpgcore:final_reduction, 0.12",
-                "15", "mmorpgcore:shield_reflect, 0.20",
-                "30", "mmorpgcore:guard_share, 0.20",
-                "45", "minecraft:generic.max_health, 4.0, ADD_VALUE; mmorpgcore:final_reduction, 0.20",
-                "60", "mmorpgcore:guard_share, 0.30",
+        cls(t, "GUARDIAN", "守護者", 1.2, List.of("VIT, 4", "STR, 1"), List.of("mmorpgcore:damage_dealt, -0.20", "mmorpgcore:lone_reduction, 0.10"),
+                "1", "mmorpgcore:final_reduction, 0.12; mmorpgcore:guard_share, 0.05; mmorpgcore:guard_range, 8; mmorpgcore:crowd_guard, 0.10",
+                "15", "mmorpgcore:shield_reflect, 0.10; mmorpgcore:guard_share, 0.20; mmorpgcore:guard_range, 10; mmorpgcore:crowd_guard, 0.15; mmorpgcore:heavy_guard, 0.20",
+                "30", "mmorpgcore:final_reduction, 0.16; mmorpgcore:guard_share, 0.30; mmorpgcore:guard_range, 12; mmorpgcore:heavy_guard, 0.30",
+                "45", "minecraft:generic.max_health, 4.0, ADD_VALUE; mmorpgcore:final_reduction, 0.20; mmorpgcore:heavy_guard, 0.45",
+                "60", "mmorpgcore:guard_share, 0.40; mmorpgcore:guard_range, 16",
                 "80", "minecraft:generic.max_health, 6.0, ADD_VALUE",
                 "100", "mmorpgcore:final_reduction, 0.22");
         cls(t, "ARCHER", "弓箭手", 1.2, List.of("DEX, 4", "AGI, 1"), List.of(),
@@ -199,22 +205,23 @@ public final class SettingTemplate {
                 "80", "mmorpgcore:arrow_save, 0.30",
                 "100", "mmorpgcore:distance_damage, 0.20");
         cls(t, "MAGE", "法師", 1.2, List.of("INT, 4", "VIT, 1"), List.of(),
-                "1", "mmorpgcore:class_magic, 0.10",
-                "15", "irons_spellbooks:max_mana, 50.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 50.0, ADD_VALUE",
+                "1", "mmorpgcore:class_magic, 0.10; irons_spellbooks:mana_regen, 0.35, ADD_MULTIPLIED_BASE; ars_nouveau:ars_nouveau.perk.mana_regen, 0.35, ADD_MULTIPLIED_BASE",
+                "15", "irons_spellbooks:max_mana, 50.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 50.0, ADD_VALUE; irons_spellbooks:mana_regen, 0.30, ADD_MULTIPLIED_BASE; ars_nouveau:ars_nouveau.perk.mana_regen, 0.30, ADD_MULTIPLIED_BASE",
+                "21", "irons_spellbooks:mana_regen, 0.25, ADD_MULTIPLIED_BASE; ars_nouveau:ars_nouveau.perk.mana_regen, 0.25, ADD_MULTIPLIED_BASE",
                 "30", "irons_spellbooks:mana_regen, 0.20, ADD_MULTIPLIED_BASE; ars_nouveau:ars_nouveau.perk.mana_regen, 0.20, ADD_MULTIPLIED_BASE",
                 "45", "mmorpgcore:kill_mana, 0.10",
-                "60", "mmorpgcore:class_magic, 0.20",
+                "60", "mmorpgcore:class_magic, 0.12",
                 "80", "irons_spellbooks:max_mana, 100.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 100.0, ADD_VALUE",
-                "100", "mmorpgcore:class_magic, 0.25");
+                "100", "mmorpgcore:class_magic, 0.17");
         cls(t, "GUNNER", "神槍手", 1.2, List.of("DEX, 3", "AGI, 2"), List.of(),
                 "1", "mmorpgcore:class_gun, 0.15",
                 "15", "mmorpgcore:ammo_return, 0.10",
                 "30", "mmorpgcore:kill_reload, 0.15",
                 "45", "mmorpgcore:ammo_return, 0.20",
-                "60", "mmorpgcore:class_gun, 0.35",
+                "60", "mmorpgcore:class_gun, 0.40",
                 "80", "mmorpgcore:ammo_return, 0.25",
-                "100", "mmorpgcore:class_gun, 0.40");
-        cls(t, "PRIEST", "牧師", 1.2, List.of("VIT, 3", "AGI, 2"), List.of("mmorpgcore:damage_dealt, -0.20", "mmorpgcore:party_heal_vit, 0.0005, ADD_VALUE, 0.05"),
+                "100", "mmorpgcore:class_gun, 0.45");
+        cls(t, "PRIEST", "牧師", 1.2, List.of("VIT, 3", "AGI, 2"), List.of("mmorpgcore:damage_dealt, -0.25", "mmorpgcore:party_heal_vit, 0.0005, ADD_VALUE, 0.05"),
                 "1", "mmorpgcore:party_heal, 0.03; mmorpgcore:party_heal_range, 8",
                 "15", "mmorpgcore:spell_heal, 0.40; mmorpgcore:party_heal_plain, 0.02",
                 "30", "mmorpgcore:party_heal, 0.05; mmorpgcore:party_heal_range, 12",
@@ -237,11 +244,11 @@ public final class SettingTemplate {
                 "============================================================",
                 "");
         job(t, "CHEF", "廚師", List.of(),
-                "10", "mmorpgcore:dish_heal, 0.15",
-                "20", "mmorpgcore:dish_health, 0.10; mmorpgcore:dish_minutes, 3",
+                "10", "mmorpgcore:dish_haste, 1; mmorpgcore:dish_minutes, 3",
+                "20", "mmorpgcore:dish_speed, 1",
                 "30", "mmorpgcore:serve, 1",
-                "40", "mmorpgcore:dish_heal, 0.20; mmorpgcore:dish_minutes, 6",
-                "50", "mmorpgcore:dish_heal, 0.25; mmorpgcore:dish_health, 0.15; mmorpgcore:dish_save, 0.30");
+                "40", "mmorpgcore:dish_night, 1; mmorpgcore:dish_minutes, 6",
+                "50", "mmorpgcore:dish_haste, 2; mmorpgcore:dish_save, 0.30");
         job(t, "MINER", "礦工", List.of(),
                 "10", "minecraft:player.block_break_speed, 0.10, ADD_MULTIPLIED_BASE",
                 "20", "mmorpgcore:ore_extra, 0.10",
@@ -273,6 +280,10 @@ public final class SettingTemplate {
         }
         t.comment("廚師：吃一道料理的經驗。可用變數 nutrition (飢餓值)、saturation (飽和度)");
         t.str("dish_formula", "(nutrition + saturation) * 3").blank();
+        t.comment("廚師做的料理會蓋上標記，任何人吃了都有藥水效果。chef_mods = 哪些模組的料理算 (模組 ID 開頭，kaleidoscope 包含森羅物語和它的附加模組)",
+                "chef_cookware = 右鍵就直接拿到料理的鍋具 (方塊 ID，不含模組名)。有介面的鍋子和工作台會自動判斷");
+        t.entry("chef_mods", "[ \"kaleidoscope\", \"farmersdelight\" ]");
+        t.entry("chef_cookware", "[ \"pot\", \"stockpot\", \"steamer\", \"shawarma_spit\", \"teapot\", \"grill\", \"skillet\" ]").blank();
         t.comment("料理 = 能吃、是配方做出來的、而且材料裡也有食物，會自動判斷。判斷不到或不想算的，在這裡加物品 ID");
         t.entry("extra_dishes", "[]");
         t.entry("exclude_dishes", "[]").blank();
@@ -353,6 +364,9 @@ public final class SettingTemplate {
         t.entry("soft_max", "1.5");
         t.entry("soft_min", "0.7");
         t.entry("soft_rate", "0.5").blank();
+        t.comment("同類型最強槍的基準來自哪些槍包 (槍 ID 冒號前面那段)。比基準還強的槍，超過的部分開根號 (以百分點計算，無條件進位)，打身體與爆頭分開算",
+                "例：原版狙擊槍最強 184%，槍包的槍 271% → 184 + √87 = 194%。留空 = 不限制");
+        t.entry("top_packs", "[ \"tacz\" ]").blank();
         t.comment("各類型的加成：1.15 = 這類槍全部 +15%",
                 "pistol 手槍、smg 衝鋒槍、rifle 步槍、dmr 精確射手步槍、shotgun 霰彈槍、sniper 狙擊槍、mg 機槍、rpg 發射器");
         RpgSetting.GUN_TYPES.forEach((type, bonus) -> t.entry(type + "_bonus", String.valueOf(bonus)));
@@ -366,7 +380,7 @@ public final class SettingTemplate {
         // ------------------------------------------------------------ 裝備與等級
         t.comment("============================================================",
                 " 裝備與等級 (gear)：盔甲、保護附魔與武器超過目前等級時打折，玩家與女僕都適用",
-                " 上限以內完全不變，超過的部分只發揮一部分，升級後會自動恢復。槍械請看 [gun]，法術不在此限。",
+                " 上限以內完全不變，超過的部分只發揮一部分，升級後會自動恢復。槍械請看 [gun]。",
                 " 體質、種族、女僕等級給的盔甲不會打折。",
                 "============================================================");
         t.section("gear").blank();
@@ -387,8 +401,35 @@ public final class SettingTemplate {
         t.str("weapon_formula", "7 + (level - 1) * 0.08");
         t.comment("弓箭、三叉戟等投射武器每一發的傷害上限。參考：弓拉滿平均約 9，力量 V 約 18");
         t.str("bow_formula", "12 + (level - 1) * 0.2");
-        t.comment("武器超過上限能發揮多少，算法與 excess_power 相同。例：上限 8.5 時，0.4 會讓攻擊力 20 變成約 12、40 變成約 16");
+        t.comment("法術每一下的原始傷害上限 (還沒乘智力、熟練度與職業加成)。一般法術就算滿級也不會超過，只有數值特別誇張的法術才會打折");
+        t.str("spell_formula", "32 + (level - 1) * 0.6");
+        t.comment("武器與法術超過上限能發揮多少，算法與 excess_power 相同。例：上限 8.5 時，0.4 會讓攻擊力 20 變成約 12、40 變成約 16");
         t.entry("weapon_excess_power", "0.4").blank();
+        t.comment("每秒傷害標準線：對同一個目標在 burst_seconds 秒內打出的總傷害 (加上屬性與職業加成之後)，正常玩法不會超過這條線。",
+                "超過的部分照 weapon_excess_power 打折，不管是哪個模組的法術或武器都適用 (槍械看 [gun]，不算在內)。burst_seconds = 0 表示關閉");
+        t.str("burst_formula", "115 * 1.037 ^ (level - 1)");
+        t.entry("burst_seconds", "5").blank();
+        t.comment("其他模組的飾品，有些會在傷害算完之後才再乘幾倍，上面的標準線看不到。戴著這種飾品時，",
+                "一下最後被乘的倍數在 late_boost_free 倍以內不變，超過的部分照 late_boost_power 次方打折 (0 = 完全無效，1 = 不打折)。",
+                "同時有用怪物設定檔 trinket_mods 裡的道具時，改用 late_boost_free_trinket 倍。沒戴其他模組飾品的人不受影響。late_boost_free = 0 表示關閉。");
+        t.entry("late_boost_free", "1.25");
+        t.entry("late_boost_free_trinket", "6.0");
+        t.entry("late_boost_power", "0.15");
+        t.comment("late_boost_free 用在打 Boss (怪物設定檔的 boss 分級)、玩家和設成 Boss 的訓練假人；打一般怪與菁英怪用 late_boost_free_mob 倍，超過的一樣打折。0 = 打一般怪不打折。清怪標準線都照樣算。");
+        t.entry("late_boost_free_mob", "2.0");
+        t.comment("打中時還會追加閃電、魔法的飾品：追加的和本來那一下合起來打折。追加的已經把額度用完時，本來那一下至少剩 late_extra_least 倍 (0.01～1)。");
+        t.entry("late_extra_least", "0.05");
+        t.comment("同樣的飾品 (含它給的狀態、旁邊隊友的光環) 加的最大血量，late_health_free 倍以內不變，超過的部分照 late_boost_power 打折。0 = 關閉。");
+        t.entry("late_health_free", "1.3");
+        t.comment("戰鬥中，其他模組飾品 (含附近隊友的) 每秒最多回最大血量的多少，2 秒一結。0.02 = 2%，0 = 不限制。脫離戰鬥後不限制。",
+                "自然回血、食物、藥水、職業與種族的回血都不算。trinket_heal_exempt = 這些模組的回血不算 (法術模組的治療術)。");
+        t.entry("trinket_heal", "0.02");
+        t.entry("trinket_heal_exempt", "[ \"irons_spellbooks\", \"ars_nouveau\" ]").blank();
+        t.comment("清怪標準線：近戰範圍劍技與其他模組的槍 (含爆炸)，在 burst_seconds 秒內對「所有怪」加起來的傷害超過這條線就打折。",
+                "crowd_formula 填 0 表示關閉；crowd_power = 超過的部分能發揮多少 (0 = 完全無效，1 = 不打折)。",
+                "打最多的那一隻永遠算滿，所以打單隻與 Boss 不變。法術、弓箭與已支援的槍不受影響");
+        t.str("crowd_formula", "40 + level * 4.5");
+        t.entry("crowd_power", "0.05").blank();
         t.comment("怪物等級越高，護甲與盾牌的耐久掉得越快的程度：0 = 和原版一樣，只看怪物原本的傷害；1 = 跟著等級傷害一起放大 (高等級時幾下就壞)");
         t.entry("mob_wear", "0.0").blank();
 
@@ -430,7 +471,7 @@ public final class SettingTemplate {
 
         // ------------------------------------------------------------ 面板顯示
         t.section("display").blank();
-        t.comment("按 Tab 的玩家列表要不要顯示等級");
+        t.comment("按 Tab 的玩家列表要不要顯示等級和主職");
         t.entry("tab_level", "true").blank();
         t.comment("面板顯示用：下列屬性的數值會以「百分比」顯示，不再顯示一長串小數。",
                 "格式 \"屬性ID, 基準值\"：顯示值 = 數值 / 基準值 x 100%。基準值可省略 (預設 1)。",
@@ -533,7 +574,7 @@ public final class SettingTemplate {
     private static void advClass(ConfigTemplate t, String id) {
         t.section("advanced.class." + id);
         t.entry("max_level", "60");
-        t.str("xp_formula", "100 + level * 50 + level ^ 2 * 2").blank();
+        t.str("xp_formula", "(100 + level * 50 + level ^ 2 * 2) * (1 + max(0, level - 20) * 0.03)").blank();
     }
 
     private static void ticket(ConfigTemplate t, String id, String name, String corner, String side, String center, String chance) {

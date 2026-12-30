@@ -2,7 +2,7 @@ package com.mmorpgcore.logic;
 
 import com.mmorpgcore.config.RpgSetting;
 import com.mmorpgcore.data.PlayerRpgData;
-import com.mmorpgcore.item.ModEffects;
+import com.mmorpgcore.item.ChefMark;
 import com.mmorpgcore.util.AttributeUpdater;
 import com.mmorpgcore.util.RpgRules;
 import com.mmorpgcore.util.RpgSync;
@@ -17,13 +17,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -104,6 +107,18 @@ public final class LifeService {
         return stack.has(DataComponents.FOOD) && dishes(level).contains(stack.getItem());
     }
 
+    /** 做出來可以蓋廚師標記的料理：只算設定檔 chef_mods 列出的模組。 */
+    public static Set<Item> chefDishes(Level level) {
+        dishes(level);
+        return chefDishes;
+    }
+
+    public static boolean chefMod(net.minecraft.resources.ResourceLocation id) { return RpgSetting.get().chefMods().stream().anyMatch(id.getNamespace()::startsWith); }
+
+    private static Set<Item> chefDishes = Set.of();
+    /** 這些配方做出來的是材料，不是料理。 */
+    private static final Set<String> NOT_COOKING = Set.of("millstone", "chopping_board", "cutting", "bamboo_tray");
+
     public static synchronized Set<Item> dishes(Level level) {
         RecipeManager manager = level.getRecipeManager();
         RpgSetting s = RpgSetting.get();
@@ -130,6 +145,20 @@ public final class LifeService {
         }
         for (String id : s.extraDishes()) item(id).ifPresent(out::add);
         for (String id : s.excludeDishes()) item(id).ifPresent(out::remove);
+        Set<Item> chef = new HashSet<>();
+        for (RecipeHolder<?> holder : manager.getRecipes()) {
+            var type = BuiltInRegistries.RECIPE_SERIALIZER.getKey(holder.value().getSerializer()); // 森羅物語的配方類型沒有登記名稱
+            if (type == null || !chefMod(type) || NOT_COOKING.contains(type.getPath())) continue;
+            try {
+                ItemStack result = holder.value().getResultItem(level.registryAccess());
+                if (result != null && !result.isEmpty() && (result.has(DataComponents.FOOD) || result.getItem() instanceof net.minecraft.world.item.BlockItem)) chef.add(result.getItem());
+            } catch (RuntimeException | LinkageError e) {
+                // 讀不到的配方略過
+            }
+        }
+        for (Item i : out) if (chefMod(BuiltInRegistries.ITEM.getKey(i))) chef.add(i);
+        for (String id : s.excludeDishes()) item(id).ifPresent(chef::remove);
+        chefDishes = chef;
         cachedFrom = manager;
         cachedRecipes = recipes;
         cachedSetting = s;
@@ -148,28 +177,34 @@ public final class LifeService {
         return min + (1.0 - min) * Math.min(1.0, (food.nutrition() + food.saturation()) / Math.max(1.0, s.ability("dish_full")));
     }
 
-    private static final Map<UUID, Integer> HEALED = new HashMap<>();
-
-    /** 依廚師的等級，把料理效果給 target。 */
-    public static void applyDish(ServerPlayer chef, ServerPlayer target, FoodProperties food) {
+    /** 這位玩家現在做料理會蓋的標記；不是廚師 (廚師等級還沒有藥效) 時是 null。 */
+    public static ChefMark chefMark(ServerPlayer p) {
         RpgSetting s = RpgSetting.get();
-        PlayerRpgData d = RpgService.data(chef);
-        double q = quality(food);
-        double heal = s.virtualBonus(d, "dish_heal") * q;
-        int now = target.server.getTickCount();
-        Integer last = HEALED.get(target.getUUID());
-        if (heal > 0.0 && (last == null || now < last || now - last >= s.ability("dish_heal_seconds") * 20)) {
-            HEALED.put(target.getUUID(), now);
-            target.addEffect(new MobEffectInstance(ModEffects.DISH_HEAL, ModEffects.HEAL_TICKS, amplifier(heal), false, false, true));
-        }
-        double health = s.virtualBonus(d, "dish_health") * q;
-        int minutes = (int) Math.round(s.virtualBonus(d, "dish_minutes"));
-        if (health > 0.0 && minutes > 0) {
-            target.addEffect(new MobEffectInstance(ModEffects.DISH_HEALTH, minutes * 1200, amplifier(health), false, false, true));
-        }
+        int level = s.jobLevel(RpgService.data(p), RpgRules.CHEF);
+        Integer step = s.job(RpgRules.CHEF).abilities().steps().floorKey(level);
+        return step == null || s.jobAbility(RpgRules.CHEF, step, "dish_minutes") <= 0.0 ? null : new ChefMark(p.getScoreboardName(), step);
     }
 
-    private static int amplifier(double share) { return Math.max(0, Math.min(99, (int) Math.round(share * 100) - 1)); }
+    /** 藥水效果的說明，例如「挖掘加速 I、夜視」。順序與 applyDish 相同。 */
+    public static List<MobEffectInstance> dishEffects(int level, double quality) {
+        RpgSetting s = RpgSetting.get();
+        int ticks = (int) Math.round(s.jobAbility(RpgRules.CHEF, level, "dish_minutes") * 1200 * quality);
+        List<MobEffectInstance> out = new ArrayList<>();
+        if (ticks <= 0) return out;
+        effect(out, MobEffects.DIG_SPEED, s.jobAbility(RpgRules.CHEF, level, "dish_haste"), ticks);
+        effect(out, MobEffects.MOVEMENT_SPEED, s.jobAbility(RpgRules.CHEF, level, "dish_speed"), ticks);
+        effect(out, MobEffects.NIGHT_VISION, s.jobAbility(RpgRules.CHEF, level, "dish_night"), ticks);
+        return out;
+    }
+
+    private static void effect(List<MobEffectInstance> out, Holder<MobEffect> effect, double power, int ticks) {
+        if (power >= 1.0) out.add(new MobEffectInstance(effect, ticks, (int) Math.min(10, power) - 1, false, false, true));
+    }
+
+    /** 吃到廚師做的料理。沒有標記就沒有效果。 */
+    public static void applyDish(ServerPlayer target, double quality, ChefMark mark) {
+        if (mark != null) dishEffects(mark.level(), quality).forEach(target::addEffect);
+    }
 
     /** 這道料理值多少經驗：第一次吃加成、同一天越吃越少。 */
     private static double dishXp(ServerPlayer p, ItemStack stack, FoodProperties food, boolean first) {
@@ -180,15 +215,15 @@ public final class LifeService {
         return s.dishXp(food.nutrition(), food.saturation()) * (first ? Math.max(1.0, s.life("dish_first")) : left);
     }
 
-    /** 吃東西：第一次吃任何食物都給廚師經驗；料理每次都給 (當天遞減)，並套用自己的廚師效果。 */
+    /** 吃東西：第一次吃任何食物都給廚師經驗；料理每次都給 (當天遞減)，廚師做的料理再給藥水效果。 */
     public static void onEat(ServerPlayer p, ItemStack stack, FoodProperties food) {
         PlayerRpgData d = RpgService.data(p);
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         boolean first = !d.hasEaten(id);
         boolean dish = isDish(p.level(), stack);
         d.markEaten(id);
+        applyDish(p, quality(food), stack.get(ChefMark.TYPE));
         if (dish) {
-            applyDish(p, p, food);
             if (p.getRandom().nextDouble() < RpgSetting.get().virtualBonus(d, "dish_save") && !p.hasInfiniteMaterials()) giveBack(p, stack.copyWithCount(1));
         }
         if (first || dish) {
@@ -204,7 +239,7 @@ public final class LifeService {
         RpgSetting s = RpgSetting.get();
         PlayerRpgData d = RpgService.data(p);
         FoodProperties food = stack.get(DataComponents.FOOD);
-        if (food == null || s.virtualBonus(d, "serve") <= 0.0 || !isDish(p.level(), stack)) return false;
+        if (food == null || s.virtualBonus(d, "serve") <= 0.0 || !stack.has(ChefMark.TYPE)) return false;
         int now = p.server.getTickCount();
         Integer last = SERVED.get(p.getUUID());
         int wait = (int) (s.ability("serve_seconds") * 20);
@@ -215,10 +250,11 @@ public final class LifeService {
         SERVED.put(p.getUUID(), now);
         List<ServerPlayer> eaters = new ArrayList<>(ClassAbilities.teammates(p, s.ability("serve_range")));
         for (ServerPlayer o : eaters) {
-            applyDish(p, o, food);
+            applyDish(o, quality(food), stack.get(ChefMark.TYPE));
             RpgService.actionBar(o, "§6" + p.getScoreboardName() + " 上菜：" + stack.getHoverName().getString());
         }
-        applyDish(p, p, food);
+        applyDish(p, quality(food), stack.get(ChefMark.TYPE));
+        if (!eaters.isEmpty()) Achievements.award(p, "chef_serve");
         double xp = dishXp(p, stack, food, false) * (1.0 + s.life("serve_share") * eaters.size());
         p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.8F, 1.1F);
         p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
@@ -238,7 +274,6 @@ public final class LifeService {
     /** 測試與重開世界時使用：忘掉所有冷卻。 */
     public static void clearCooldowns() {
         SERVED.clear();
-        HEALED.clear();
     }
 
     private static void giveBack(ServerPlayer p, ItemStack stack) {

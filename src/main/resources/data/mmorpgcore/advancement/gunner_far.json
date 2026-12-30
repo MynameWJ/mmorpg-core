@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:gunner_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:target"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.gunner_far.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.gunner_far.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

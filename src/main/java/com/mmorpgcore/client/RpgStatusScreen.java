@@ -7,6 +7,7 @@ import com.mmorpgcore.data.PlayerRpgData;
 import com.mmorpgcore.logic.Mitigation;
 import com.mmorpgcore.network.AdminEditPayload;
 import com.mmorpgcore.network.AllocateStatPayload;
+import com.mmorpgcore.network.OverviewPayload;
 import com.mmorpgcore.network.PartyPayload;
 import com.mmorpgcore.network.RequestSyncPayload;
 import com.mmorpgcore.network.SelectIdentityPayload;
@@ -40,8 +41,8 @@ import org.joml.Vector3f;
  */
 public class RpgStatusScreen extends PanelScreen {
     private enum Tab {
-        STATS("屬性", "STR"), CLASS("主職", RpgRules.WARRIOR), JOB("副職", RpgRules.CRAFT_LIFE), PROFS("熟練", "TALENT"),
-        PARTY("隊伍", RpgRules.HUMAN);
+        STATS("屬性", "STR"), OVERVIEW("整體", RpgRules.HUMAN), CLASS("主職", RpgRules.WARRIOR), JOB("副職", RpgRules.CRAFT_LIFE), PROFS("熟練", "TALENT"),
+        PARTY("隊伍", RpgRules.PRIEST);
 
         final String title;
         final String icon;
@@ -61,6 +62,7 @@ public class RpgStatusScreen extends PanelScreen {
     private String selClass = RpgRules.NONE;
     private String selJob = RpgRules.NONE;
     private static String viewClass = "", viewJob = "";
+    private static boolean showModel; // 角色卡：主職圖 / 自己的 3D 角色
     private static boolean foodView; // 廚師頁：能力 / 美食圖鑑
     private int lastAsk;
 
@@ -72,7 +74,7 @@ public class RpgStatusScreen extends PanelScreen {
     protected void draw(GuiGraphics g) {
         PlayerRpgData d = data();
         if (d == null) return;
-        if (Minecraft.getInstance().player.tickCount % 20 == 0 && tab == Tab.STATS && lastAsk != Minecraft.getInstance().player.tickCount) {
+        if (Minecraft.getInstance().player.tickCount % 20 == 0 && (tab == Tab.STATS || tab == Tab.OVERVIEW) && lastAsk != Minecraft.getInstance().player.tickCount) {
             lastAsk = Minecraft.getInstance().player.tickCount; // 換裝備後，實際減傷跟著更新
             PacketDistributor.sendToServer(RequestSyncPayload.INSTANCE);
         }
@@ -125,64 +127,224 @@ public class RpgStatusScreen extends PanelScreen {
         p.yHeadRot = head;
     }
 
-    // ================================================================== 創角：種族 → 主職 → 副職專精
+    // ================================================================== 創角：種族、主職、副職三頁自由切換，都選好才一次送出
+    private int page = -1; // 創角目前看的頁，-1 = 還沒決定 (從第一個沒選的開始)
+    private static final String[] STEPS = {"種族", "主職", "副職"};
+
+    /** 左邊選單、中間立繪、右邊能力。還沒點選時，先預覽滑鼠指到的 (或第一個)。 */
     private void drawCreation(GuiGraphics g, PlayerRpgData d) {
         RpgSetting s = RpgSetting.get();
-        int step = RpgRules.NONE.equals(d.getRace()) ? 0 : RpgRules.NONE.equals(d.getPlayerClass()) ? 1 : 2;
+        String[] own = {d.getRace(), d.getPlayerClass(), d.getFocus()}; // 已經定下來的 (用重製券時，其他兩項不會變)
         if (!RpgRules.NONE.equals(selClass) && !s.isActiveClass(selClass)) selClass = RpgRules.NONE; // 重新載入設定後可能不開放了
-        String[] titles = {"選擇種族", "選擇主職：打怪升級", "選擇副職專精：四個都能練，專精可以練到 " + s.jobFocusMax() + " 級"};
-        Theme.text(g, (step + 1) + " / 3　" + titles[step], PAD + 2, 8, Theme.GOLD);
-        Theme.right(g, "選定後要用重製券才能更改", w - PAD - 2, 8, Theme.SUB);
+        if (page < 0) for (int i = 2; i >= 0; i--) if (RpgRules.NONE.equals(own[i])) page = i;
+        int step = Math.max(0, page);
+        List<String> ids = step == 0 ? RpgRules.RACES : step == 1 ? s.activeClasses() : RpgRules.JOBS;
+        String[] picks = {selRace, selClass, selJob};
+        for (int i = 0; i < 3; i++) if (!RpgRules.NONE.equals(own[i])) picks[i] = own[i];
+        String sel = picks[step];
+        boolean locked = !RpgRules.NONE.equals(own[step]);
 
-        int top = 22;
-        int lw = 92;
-        int bottom = h - PAD;
-        drawPlayer(g, PAD, top, lw, bottom - top - 42, 46);
-        String sel = step == 0 ? selRace : step == 1 ? selClass : selJob;
-        button(g, "confirm", step == 2 ? "開始冒險" : "確定", PAD, bottom - 38, lw, 20, !RpgRules.NONE.equals(sel), Theme.GOLD, () -> {
-            scroll = 0;
-            PacketDistributor.sendToServer(new SelectIdentityPayload(step == 0 ? sel : RpgRules.NONE, step == 1 ? sel : RpgRules.NONE, step == 2 ? sel : RpgRules.NONE));
-        });
-        button(g, "later", "之後再選", PAD, bottom - 15, lw, 15, true, Theme.BORDER, this::onClose);
+        // 三個分頁：隨時可以點過去先看，選好的打勾並寫出選了什麼
+        int sx = PAD;
+        for (int i = 0; i < STEPS.length; i++) {
+            boolean done = !RpgRules.NONE.equals(picks[i]), on = i == step;
+            String label = STEPS[i] + (done ? "：" + (i == 0 ? s.raceName(picks[i]) : i == 1 ? s.className(picks[i]) : s.jobName(picks[i])) : "");
+            String text = (done ? "✔ " : (i + 1) + " ") + label;
+            int bw = this.font.width(text) + 14;
+            boolean hov = over(sx, PAD, bw, 15);
+            int go = i;
+            Theme.panel(g, sx, PAD, bw, 15, on ? 0xFF3A3220 : hov ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : hov ? Theme.SUB : done ? Theme.GREEN : Theme.BORDER);
+            Theme.text(g, text, sx + 7, PAD + 4, on ? Theme.GOLD : done ? Theme.GREEN : Theme.TEXT);
+            hits.add(new Hit("step_" + i, sx, PAD, bw, 15, () -> { page = go; scroll = 0; }));
+            sx += bw + 4;
+        }
+        String note = locked ? "這項已經選定，要用重製券才能更改" : step == 2 ? "四個都能練，專精可以練到 " + s.jobFocusMax() + " 級" : "三頁都能先看，按下開始冒險才會定下來";
+        Theme.right(g, Theme.fit(note, w - sx - PAD - 8), w - PAD - 2, PAD + 4, Theme.SUB);
 
-        int x = PAD + lw + PAD;
-        int rw = w - x - PAD;
-        int ch = bottom - top;
-        if (step == 0) {
-            cards(g, RpgRules.RACES, x, top, rw, 56, selRace, false, true);
-            Theme.panel(g, x, top + 61, rw, ch - 61, Theme.PANEL, Theme.BORDER);
-            RpgSetting.RaceDef race = s.race(selRace);
-            if (race == null) Theme.center(g, "點一個種族看效果", x + rw / 2, top + 61 + (ch - 61) / 2 - 4, Theme.SUB);
+        int top = PAD + 20, bottom = h - PAD, ch = bottom - top;
+        int lw = 106, x = PAD;
+        int rowH = Math.min(36, (ch + 3) / ids.size());
+        String shown = sel;
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            int ry = top + i * rowH, rh = rowH - 3, ic = Math.min(26, rh - 4), color = Theme.accent(id);
+            boolean on = id.equals(sel), hov = over(x, ry, lw, rh);
+            if (hov && (locked || RpgRules.NONE.equals(sel))) shown = id;
+            Theme.panel(g, x, ry, lw, rh, on || hov ? Theme.PANEL_HI : Theme.PANEL, on ? color : hov ? Theme.SUB : Theme.BORDER);
+            g.fill(x + 1, ry + 2, x + 3, ry + rh - 2, on || hov ? color : color & 0x60FFFFFF);
+            Theme.icon(g, id, x + 6, ry + (rh - ic) / 2, ic);
+            Theme.text(g, Theme.fit(step == 0 ? s.raceName(id) : step == 1 ? s.className(id) : s.jobName(id), lw - ic - 14), x + 10 + ic, ry + rh / 2 - 9, on ? color : Theme.TEXT);
+            Theme.text(g, Theme.fit(tagline(id), lw - ic - 14), x + 10 + ic, ry + rh / 2 + 1, Theme.SUB);
+            hits.add(new Hit(id, x, ry, lw, rh, () -> {
+                if (locked) return;
+                scroll = 0;
+                if (step == 0) selRace = id;
+                else if (step == 1) selClass = id;
+                else selJob = id;
+            }));
+        }
+        if (RpgRules.NONE.equals(shown)) shown = ids.get(0);
+
+        int px = x + lw + PAD, pw = step == 1 ? Math.min(128, w * 28 / 100) : Math.min(148, w * 32 / 100);
+        String name = step == 0 ? s.raceName(shown) : step == 1 ? s.className(shown) : s.jobName(shown);
+        portrait(g, shown, name, px, top, pw, ch, step == 1);
+
+        int dx = px + pw + PAD, dw = w - PAD - dx, foot = bottom - 22;
+        Theme.panel(g, dx, top, dw, foot - 4 - top, Theme.SLOT, Theme.BORDER);
+        int ax = dx + 6, aw = dw - 12, ay = top + 6;
+        if (step == 0) drawRace(g, s.race(shown), ax, ay, aw, foot - 10 - ay);
+        else {
+            if (step == 1) ay = gift(g, s.classDef(shown), ax, ay, aw);
             else {
-                Theme.text(g, race.displayName(), x + 8, top + 68, Theme.GOLD);
-                effectLines(g, race.effects(), x + 8, top + 82, rw - 16, ch - 88);
+                Theme.text(g, jobHint(shown), ax, ay, Theme.SUB);
+                ay += 13;
             }
-        } else if (step == 1) drawClasses(g, d, x, top, rw, ch, selClass, id -> selClass = id, true);
-        else drawJobs(g, d, x, top, rw, ch, selJob, id -> selJob = id, true);
+            abilities(g, step == 1 ? s.classDef(shown).abilities() : s.job(shown).abilities(), step == 1 ? d.getLevel() : 0,
+                    step == 1 ? s.maxLevel() : s.jobFocusMax(), ax, ay, aw, foot - 9 - ay, Theme.accent(shown));
+        }
+        int next = -1; // 下一個還沒選的
+        for (int i = 1; i <= 2; i++) if (next < 0 && RpgRules.NONE.equals(picks[(step + i) % 3])) next = (step + i) % 3;
+        boolean ready = !RpgRules.NONE.equals(sel), all = ready && next < 0;
+        int to = next;
+        button(g, "later", "之後再選", dx, foot, 54, 22, true, Theme.BORDER, this::onClose);
+        button(g, "confirm", !ready ? "← 先選一個" : all ? "確定，開始冒險" : "接著選" + STEPS[to], dx + 58, foot, dw - 58, 22, ready, Theme.GOLD, () -> {
+            scroll = 0;
+            if (all) PacketDistributor.sendToServer(new SelectIdentityPayload(picks[0], picks[1], picks[2]));
+            else page = to;
+        });
+    }
+
+    /** 一句話特色。 */
+    private static String tagline(String id) {
+        return switch (id) {
+            case RpgRules.HUMAN -> "全能、升級快";
+            case RpgRules.ELF -> "遠程與魔法";
+            case RpgRules.DWARF -> "耐打、挖礦";
+            case RpgRules.DEMON -> "吸血、越殺越強";
+            case RpgRules.ORC -> "越挨打越痛";
+            case RpgRules.ANGEL -> "團隊補血";
+            case RpgRules.WARRIOR -> "近戰輸出";
+            case RpgRules.ASSASSIN -> "近戰爆發";
+            case RpgRules.GUARDIAN -> "坦克扛傷";
+            case RpgRules.ARCHER -> "遠程輸出";
+            case RpgRules.MAGE -> "範圍魔法";
+            case RpgRules.GUNNER -> "槍械連射";
+            case RpgRules.PRIEST -> "輔助補血";
+            case RpgRules.CHEF -> "料理藥效";
+            case RpgRules.MINER -> "多挖礦石";
+            case RpgRules.FARMER -> "收成畜牧";
+            case RpgRules.FISHER -> "釣魚尋寶";
+            default -> "";
+        };
+    }
+
+    private static final String[] RATE = {"輸出", "生存", "輔助", "簡單"};
+
+    /** 主職的四項評分 (1~5)，只給新手參考，不影響數值。 */
+    private static int[] rating(String cls) {
+        return switch (cls) {
+            case RpgRules.WARRIOR -> new int[] {5, 3, 1, 5};
+            case RpgRules.ASSASSIN -> new int[] {5, 2, 1, 2};
+            case RpgRules.GUARDIAN -> new int[] {2, 5, 4, 4};
+            case RpgRules.ARCHER -> new int[] {4, 2, 1, 4};
+            case RpgRules.MAGE -> new int[] {4, 2, 2, 3};
+            case RpgRules.GUNNER -> new int[] {4, 2, 1, 4};
+            case RpgRules.PRIEST -> new int[] {2, 3, 5, 3};
+            default -> null;
+        };
+    }
+
+    /** 立繪：下方壓暗後放大名稱、特色；rated = 再加四項評分。 */
+    private void portrait(GuiGraphics g, String id, String name, int x, int y, int pw, int ph, boolean rated) {
+        int color = Theme.accent(id);
+        int[] rate = rated ? rating(id) : null;
+        Theme.panel(g, x, y, pw, ph, Theme.SLOT, color);
+        int block = 34 + (rate == null ? 0 : 44);
+        art(g, id, x + 1, y + 1, pw - 2, ph - block);
+        g.fillGradient(x + 1, y + ph - block - 14, x + pw - 1, y + ph - block, 0x0010141D, 0xFF10141D);
+        g.fill(x + 1, y + ph - block, x + pw - 1, y + ph - 1, 0xFF10141D);
+        int ty = y + ph - block - 2;
+        float big = pw >= 100 ? 2F : 1.5F;
+        g.pose().pushPose();
+        g.pose().translate(x + 7, ty, 0);
+        g.pose().scale(big, big, 1);
+        g.drawString(this.font, Theme.fit(name, (int) ((pw - 12) / big)), 0, 0, color, true);
+        g.pose().popPose();
+        Theme.text(g, Theme.fit(tagline(id), pw - 14), x + 7, ty + 20, Theme.TEXT);
+        if (rate == null) return;
+        for (int i = 0; i < 4; i++) {
+            int ry = ty + 34 + i * 10;
+            Theme.text(g, RATE[i], x + 7, ry, Theme.SUB);
+            int from = x + 30, cell = (pw - 38) / 5;
+            for (int k = 0; k < 5; k++) Theme.round(g, from + k * cell, ry + 2, cell - 2, 5, k < rate[i] ? color : 0xFF2B3448);
+        }
+    }
+
+    /** 角色圖完整放在區域裡 (不裁到頭和角)，靠下對齊，上方多出來的地方延伸圖的背景色。 */
+    private static void art(GuiGraphics g, String id, int x, int y, int aw, int ah) {
+        if (aw >= ah) { // 區域偏寬時照樣填滿
+            Theme.portrait(g, id, x, y, aw, ah);
+            return;
+        }
+        Theme.artTop(g, id, x, y, aw, ah - aw);
+        Theme.portrait(g, id, x, y + ah - aw, aw, aw);
+    }
+
+    /** 種族：優點和代價分開列。 */
+    private void drawRace(GuiGraphics g, RpgSetting.RaceDef race, int x, int y, int cw, int ch) {
+        if (race == null) return;
+        List<String> good = new ArrayList<>(), bad = new ArrayList<>();
+        for (String line : EffectText.lines(race.effects(), 1.0)) (line.contains(" -") && !line.startsWith("摔落") ? bad : good).add(line);
+        int total = 0;
+        for (List<String> part : List.of(good, bad)) if (!part.isEmpty()) {
+            total += 17;
+            for (String line : part) total += this.font.split(Component.literal(line), cw - 22).size() * 10 + 8;
+        }
+        scrollArea(g, x, y, cw, ch, total);
+        clip(g, x, y, cw, ch);
+        int ry = y - scroll;
+        for (List<String> part : List.of(good, bad)) {
+            if (part.isEmpty()) continue;
+            int color = part == good ? Theme.GREEN : Theme.RED;
+            Theme.text(g, part == good ? "種族能力" : "代價", x + 1, ry + 2, color);
+            ry += 14;
+            for (String line : part) {
+                List<FormattedCharSequence> lines = this.font.split(Component.literal(line), cw - 22);
+                int rh = lines.size() * 10 + 8;
+                Theme.round(g, x, ry, cw - 6, rh - 3, Theme.PANEL_HI);
+                g.fill(x, ry + 1, x + 2, ry + rh - 4, color);
+                for (int i = 0; i < lines.size(); i++) g.drawString(this.font, lines.get(i), x + 8, ry + 3 + i * 10, Theme.TEXT, false);
+                ry += rh;
+            }
+            ry += 3;
+        }
+        g.disableScissor();
+    }
+
+    /** 開局送的屬性點，回傳下一行 y。 */
+    private int gift(GuiGraphics g, RpgSetting.ClassDef c, int x, int y, int cw) {
+        List<String> gift = new ArrayList<>();
+        c.startStats().forEach((id, n) -> RpgSetting.get().stats().stream().filter(st -> st.id().equals(id)).findFirst().ifPresent(st -> gift.add(st.displayName() + " +" + n)));
+        if (gift.isEmpty()) return y;
+        Theme.text(g, Theme.fit("開局送 " + String.join("、", gift), cw), x, y, Theme.BLUE);
+        return y + 13;
     }
 
     // ================================================================== 主職
-    private static final Map<String, String> ROLE = Map.of(RpgRules.WARRIOR, "近戰輸出", RpgRules.ASSASSIN, "近戰爆發", RpgRules.GUARDIAN, "坦克",
-            RpgRules.ARCHER, "遠程輸出", RpgRules.MAGE, "魔法輸出", RpgRules.GUNNER, "槍械輸出", RpgRules.PRIEST, "輔助補血");
-
-    /** 上排是所有主職，下面是選到的那個的全部能力。choosing = 還沒選，標題不顯示「目前主職」。 */
-    private void drawClasses(GuiGraphics g, PlayerRpgData d, int x, int y, int cw, int ch, String sel, Consumer<String> pick, boolean choosing) {
+    /** 上排是所有主職，下面左邊立繪、右邊是選到的那個的全部能力。 */
+    private void drawClasses(GuiGraphics g, PlayerRpgData d, int x, int y, int cw, int ch, String sel, Consumer<String> pick) {
         RpgSetting s = RpgSetting.get();
-        List<String> ids = s.activeClasses();
-        iconRow(g, ids, x, y, cw, sel, choosing ? "" : d.getPlayerClass(), true, pick);
-        int top = y + 43;
-        Theme.panel(g, x, top, cw, y + ch - top, Theme.SLOT, Theme.BORDER);
-        if (RpgRules.NONE.equals(sel)) {
-            Theme.center(g, "點一個主職看能力", x + cw / 2, top + 40, Theme.SUB);
-            return;
-        }
+        iconRow(g, s.activeClasses(), x, y, cw, sel, d.getPlayerClass(), true, pick);
+        int top = y + 43, ph = y + ch - top, pw = 92;
         RpgSetting.ClassDef c = s.classDef(sel);
-        Theme.text(g, c.displayName(), x + 6, top + 5, Theme.GOLD);
-        Theme.text(g, ROLE.getOrDefault(sel, ""), x + 12 + this.font.width(c.displayName()), top + 5, Theme.SUB);
-        List<String> gift = new ArrayList<>();
-        c.startStats().forEach((id, n) -> s.stats().stream().filter(st -> st.id().equals(id)).findFirst().ifPresent(st -> gift.add(st.displayName() + " +" + n)));
-        if (!gift.isEmpty()) Theme.right(g, "開局送 " + String.join("、", gift), x + cw - 6, top + 5, Theme.BLUE);
-        abilities(g, c.abilities(), sel.equals(d.getPlayerClass()) || choosing ? d.getLevel() : 0, s.maxLevel(), x + 6, top + 18, cw - 12, y + ch - top - 22);
+        boolean mine = sel.equals(d.getPlayerClass());
+        portrait(g, sel, c.displayName(), x, top, pw, ph, true);
+        int ax = x + pw + 5, aw = cw - pw - 5;
+        Theme.panel(g, ax, top, aw, ph, Theme.SLOT, Theme.BORDER);
+        int ay = gift(g, c, ax + 6, top + 5, aw - 60);
+        Theme.right(g, mine ? "目前主職" : "預覽", ax + aw - 6, top + 5, mine ? Theme.GREEN : Theme.DIM);
+        ay = Math.max(ay, top + 18);
+        abilities(g, c.abilities(), mine ? d.getLevel() : 0, s.maxLevel(), ax + 6, ay, aw - 12, top + ph - ay - 4, Theme.accent(sel));
     }
 
     private void iconRow(GuiGraphics g, List<String> ids, int x, int y, int rw, String sel, String mine, boolean classes, Consumer<String> pick) {
@@ -193,9 +355,10 @@ public class RpgStatusScreen extends PanelScreen {
             String id = ids.get(i);
             int cx = x + i * (cw + gap);
             boolean on = id.equals(sel);
-            Theme.panel(g, cx, y, cw, 39, on || over(cx, y, cw, 39) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : id.equals(mine) ? Theme.GREEN : Theme.BORDER);
+            Theme.panel(g, cx, y, cw, 39, on || over(cx, y, cw, 39) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.accent(id) : id.equals(mine) ? Theme.GREEN : Theme.BORDER);
+            if (on) g.fill(cx + 3, y + 37, cx + cw - 3, y + 38, Theme.accent(id));
             Theme.icon(g, id, cx + cw / 2 - 11, y + 3, 22);
-            Theme.center(g, Theme.fit(classes ? s.className(id) : s.jobName(id), cw - 2), cx + cw / 2, y + 28, on ? Theme.GOLD : id.equals(mine) ? Theme.GREEN : Theme.TEXT);
+            Theme.center(g, Theme.fit(classes ? s.className(id) : s.jobName(id), cw - 2), cx + cw / 2, y + 28, on ? Theme.accent(id) : id.equals(mine) ? Theme.GREEN : Theme.TEXT);
             hits.add(new Hit(id, cx, y, cw, 39, () -> {
                 scroll = 0;
                 pick.accept(id);
@@ -203,63 +366,70 @@ public class RpgStatusScreen extends PanelScreen {
         }
     }
 
-    /** 能力表：一直都有的寫最上面，其他依等級一列一列；到了的亮起來，沒到的變暗。 */
-    private void abilities(GuiGraphics g, RpgSetting.Abilities a, int level, int maxLevel, int x, int y, int cw, int ch) {
-        record Row(String when, List<FormattedCharSequence> lines, int color) {}
+    /** 能力時間軸：一直都有的在最上面，其他依等級往下排。學會的點亮，下一個用金色標出來，還沒到的變暗。 */
+    private void abilities(GuiGraphics g, RpgSetting.Abilities a, int level, int maxLevel, int x, int y, int cw, int ch, int accent) {
+        record Row(String when, List<FormattedCharSequence> lines, int state, boolean bad) {} // state：0 學會、1 下一個、2 還沒到
         List<Row> rows = new ArrayList<>();
-        int tw = cw - 48;
-        for (String line : EffectText.lines(a.always(), 1)) rows.add(new Row("固定", this.font.split(Component.literal(line), tw), line.contains(" -") ? Theme.RED : Theme.TEXT));
-        for (String line : EffectText.lines(a.perLevel(), 1)) rows.add(new Row("每級", this.font.split(Component.literal(line), tw), Theme.TEXT));
+        int tw = cw - 58;
+        for (String line : EffectText.lines(a.always(), 1)) rows.add(new Row("固定", this.font.split(Component.literal(line), tw), 0, line.contains(" -")));
+        for (String line : EffectText.lines(a.perLevel(), 1)) rows.add(new Row("每級", this.font.split(Component.literal(line), tw), 0, false));
+        boolean[] next = {false};
         a.steps().forEach((lv, effects) -> {
             String text = String.join("、", EffectText.lines(effects, 1));
-            if (lv <= maxLevel && !text.isEmpty()) rows.add(new Row("Lv." + lv, this.font.split(Component.literal(text), tw), level >= lv ? Theme.GREEN : Theme.SUB));
+            if (lv > maxLevel || text.isEmpty()) return;
+            int state = level >= lv ? 0 : next[0] ? 2 : 1;
+            if (state == 1) next[0] = true;
+            rows.add(new Row("Lv." + lv, this.font.split(Component.literal(text), tw), state, false));
         });
-        int total = rows.stream().mapToInt(r -> r.lines.size() * 10 + 6).sum();
+        int total = rows.stream().mapToInt(r -> r.lines.size() * 10 + 8).sum();
         scrollArea(g, x, y, cw, ch, total);
         clip(g, x, y, cw, ch);
         int ry = y - scroll;
-        for (Row r : rows) {
-            int rh = r.lines.size() * 10 + 6;
-            boolean open = r.color != Theme.SUB;
-            Theme.round(g, x, ry, cw - 6, rh - 2, open ? Theme.PANEL_HI : Theme.PANEL);
-            Theme.text(g, r.when, x + 5, ry + 3, open ? Theme.GOLD : Theme.DIM);
-            for (int i = 0; i < r.lines.size(); i++) g.drawString(this.font, r.lines.get(i), x + 38, ry + 3 + i * 10, r.color, false);
+        for (int n = 0; n < rows.size(); n++) {
+            Row r = rows.get(n);
+            int rh = r.lines.size() * 10 + 8;
+            int color = r.state == 0 ? accent : r.state == 1 ? Theme.GOLD : Theme.DIM;
+            if (n > 0) g.fill(x + 3, ry, x + 4, ry + 5, r.state == 0 ? accent : Theme.BORDER);
+            if (n < rows.size() - 1) g.fill(x + 3, ry + 9, x + 4, ry + rh, rows.get(n + 1).state == 0 ? accent : Theme.BORDER);
+            Theme.round(g, x + 1, ry + 4, 5, 5, color);
+            if (r.state != 0) g.fill(x + 2, ry + 5, x + 5, ry + 8, Theme.SLOT);
+            Theme.round(g, x + 11, ry, cw - 17, rh - 2, r.state == 0 ? Theme.PANEL_HI : r.state == 1 ? 0xFF2E2A1E : Theme.PANEL);
+            Theme.text(g, r.when, x + 15, ry + 3, color);
+            for (int i = 0; i < r.lines.size(); i++) g.drawString(this.font, r.lines.get(i), x + 48, ry + 3 + i * 10, r.bad ? Theme.RED : r.state == 0 ? Theme.TEXT : Theme.SUB, false);
             ry += rh;
         }
         g.disableScissor();
     }
 
     // ================================================================== 副職
-    private void drawJobs(GuiGraphics g, PlayerRpgData d, int x, int y, int cw, int ch, String sel, Consumer<String> pick, boolean choosing) {
+    private void drawJobs(GuiGraphics g, PlayerRpgData d, int x, int y, int cw, int ch, String sel, Consumer<String> pick) {
         RpgSetting s = RpgSetting.get();
-        iconRow(g, RpgRules.JOBS, x, y, cw, sel, choosing ? "" : d.getFocus(), false, pick);
-        int top = y + 43;
-        Theme.panel(g, x, top, cw, y + ch - top, Theme.SLOT, Theme.BORDER);
-        if (RpgRules.NONE.equals(sel)) {
-            Theme.center(g, "點一個副職看能力", x + cw / 2, top + 40, Theme.SUB);
-            return;
-        }
+        iconRow(g, RpgRules.JOBS, x, y, cw, sel, d.getFocus(), false, pick);
+        int top = y + 43, ph = y + ch - top, pw = 92;
         boolean focus = sel.equals(d.getFocus());
-        int lv = s.jobLevel(d, sel), cap = choosing ? s.jobFocusMax() : s.jobCap(d, sel), raw = s.rawJobLevel(d.getLifeXp(sel));
-        String name = s.jobName(sel) + (focus ? " ★專精" : "");
-        Theme.text(g, name, x + 6, top + 5, Theme.GOLD);
-        Theme.text(g, jobHint(sel), x + 12 + this.font.width(name), top + 5, Theme.SUB);
-        boolean chef = sel.equals(RpgRules.CHEF) && !choosing;
-        if (chef) button(g, "food", foodView ? "看能力" : "美食圖鑑", x + cw - 62, top + 2, 58, 14, true, Theme.GOLD, () -> {
+        int lv = s.jobLevel(d, sel), cap = s.jobCap(d, sel), raw = s.rawJobLevel(d.getLifeXp(sel));
+        portrait(g, sel, s.jobName(sel), x, top, pw, ph, false);
+        if (focus) {
+            Theme.round(g, x + 4, top + 4, 36, 13, 0xE03A3220);
+            Theme.center(g, "★專精", x + 22, top + 7, Theme.GOLD);
+        }
+        int ax = x + pw + 5, aw = cw - pw - 5;
+        Theme.panel(g, ax, top, aw, ph, Theme.SLOT, Theme.BORDER);
+        Theme.text(g, "Lv." + lv + " / " + cap, ax + 6, top + 6, Theme.GREEN);
+        boolean chef = sel.equals(RpgRules.CHEF);
+        if (chef) button(g, "food", foodView ? "看能力" : "美食圖鑑", ax + aw - 62, top + 3, 58, 14, true, Theme.GOLD, () -> {
             foodView = !foodView;
             scroll = 0;
         });
-        int by = top + 19;
-        if (!choosing) {
-            double xp = d.getLifeXp(sel), from = s.jobThreshold(lv), to = s.jobThreshold(lv + 1);
-            boolean max = lv >= cap;
-            Theme.text(g, "Lv." + lv + " / " + cap, x + 6, by, Theme.GREEN);
-            Theme.bar(g, x + 62, by, cw - 138, 8, max ? 1.0 : (xp - from) / (to - from), max ? Theme.GOLD : Theme.BLUE);
-            Theme.right(g, raw > cap ? raw + " 級已凍結" : max ? (focus ? "已滿級" : "專精才能再升") : String.format(Locale.ROOT, "%.0f / %.0f", xp - from, to - from), x + cw - 6, by, Theme.SUB);
-            by += 13;
-        }
-        if (chef && foodView) drawFood(g, d, x + 5, by + 2, cw - 10, y + ch - by - 6);
-        else abilities(g, s.job(sel).abilities(), choosing ? 0 : lv, focus || choosing ? s.jobFocusMax() : LEVEL_ALL, x + 6, by, cw - 12, y + ch - by - 4);
+        else Theme.right(g, jobHint(sel), ax + aw - 6, top + 6, Theme.SUB);
+        int by = top + 20;
+        double xp = d.getLifeXp(sel), from = s.jobThreshold(lv), to = s.jobThreshold(lv + 1);
+        boolean max = lv >= cap;
+        Theme.bar(g, ax + 6, by, aw - 86, 7, max ? 1.0 : (xp - from) / (to - from), max ? Theme.GOLD : Theme.accent(sel));
+        Theme.right(g, raw > cap ? raw + " 級已凍結" : max ? (focus ? "已滿級" : "專精才能再升") : String.format(Locale.ROOT, "%.0f / %.0f", xp - from, to - from), ax + aw - 6, by, Theme.SUB);
+        by += 13;
+        if (chef && foodView) drawFood(g, d, ax + 5, by, aw - 10, top + ph - by - 4);
+        else abilities(g, s.job(sel).abilities(), lv, focus ? s.jobFocusMax() : LEVEL_ALL, ax + 6, by, aw - 12, top + ph - by - 4, Theme.accent(sel));
     }
 
     private static final int LEVEL_ALL = Integer.MAX_VALUE;
@@ -271,39 +441,6 @@ public class RpgStatusScreen extends PanelScreen {
             case RpgRules.FARMER -> "收成、繁殖升級";
             default -> "釣魚升級，常換地方";
         };
-    }
-
-    private void cards(GuiGraphics g, List<String> ids, int x, int y, int rw, int ch, String sel, boolean locked, boolean race) {
-        RpgSetting s = RpgSetting.get();
-        int gap = 4;
-        int cw = (rw - gap * (ids.size() - 1)) / ids.size();
-        for (int i = 0; i < ids.size(); i++) {
-            String id = ids.get(i);
-            int cx = x + i * (cw + gap);
-            boolean on = id.equals(sel);
-            boolean hov = !locked && over(cx, y, cw, ch);
-            Theme.panel(g, cx, y, cw, ch, on || hov ? Theme.PANEL_HI : Theme.PANEL,
-                    on ? Theme.GOLD : hov ? Theme.SUB : Theme.BORDER);
-            Theme.icon(g, id, cx + cw / 2 - 13, y + 3, 26);
-            Theme.center(g, race ? s.raceName(id) : s.className(id), cx + cw / 2, y + ch - 12, on ? Theme.GOLD : Theme.TEXT);
-            if (locked && !on) g.fill(cx, y, cx + cw, y + ch, 200, 0xB0131722);
-            if (locked) continue;
-            hits.add(new Hit(id, cx, y, cw, ch, () -> {
-                if (race) selRace = id;
-                else selClass = id;
-            }));
-        }
-    }
-
-    /** 每條效果一行：增益綠色、減益紅色。回傳下一行 y。 */
-    private int effectLines(GuiGraphics g, List<Effect> effects, int x, int y, int maxW, int maxH) {
-        int end = y + maxH;
-        for (String line : EffectText.lines(effects, 1.0)) {
-            if (y + 8 > end) break;
-            Theme.text(g, Theme.fit(line, maxW), x, y, line.contains(" -") ? Theme.RED : Theme.GREEN);
-            y += 10;
-        }
-        return y;
     }
 
     // ================================================================== 主面板
@@ -335,14 +472,15 @@ public class RpgStatusScreen extends PanelScreen {
         Theme.panel(g, x, y, rw, ch, Theme.PANEL, Theme.BORDER);
         switch (tab) {
             case STATS -> drawStats(g, d, x + 5, y + 5, rw - 10, ch - 10);
+            case OVERVIEW -> drawOverview(g, x + 5, y + 5, rw - 10, ch - 10);
             case PROFS -> drawProfs(g, d, x + 5, y + 5, rw - 10, ch - 10);
             case CLASS -> {
                 if (viewClass.isEmpty() || !RpgSetting.get().isActiveClass(viewClass)) viewClass = d.getPlayerClass();
-                drawClasses(g, d, x + 5, y + 5, rw - 10, ch - 10, viewClass, id -> viewClass = id, false);
+                drawClasses(g, d, x + 5, y + 5, rw - 10, ch - 10, viewClass, id -> viewClass = id);
             }
             case JOB -> {
                 if (viewJob.isEmpty()) viewJob = d.getFocus();
-                drawJobs(g, d, x + 5, y + 5, rw - 10, ch - 10, viewJob, id -> viewJob = id, false);
+                drawJobs(g, d, x + 5, y + 5, rw - 10, ch - 10, viewJob, id -> viewJob = id);
             }
             case PARTY -> drawParty(g, x + 5, y + 5, rw - 10, ch - 10);
         }
@@ -353,14 +491,20 @@ public class RpgStatusScreen extends PanelScreen {
         RpgSetting s = RpgSetting.get();
         LocalPlayer p = Minecraft.getInstance().player;
         Theme.panel(g, x, y, pw, ph, Theme.PANEL, Theme.BORDER);
-        int modelH = ph - 106;
-        drawPlayer(g, x + 5, y + 5, pw - 10, modelH, Math.min(50, modelH * 2 / 5));
+        int modelH = ph - 122;
+        if (showModel) drawPlayer(g, x + 5, y + 5, pw - 10, modelH, Math.min(50, modelH * 2 / 5));
+        else {
+            Theme.panel(g, x + 5, y + 5, pw - 10, modelH, Theme.SLOT, Theme.accent(d.getPlayerClass()));
+            art(g, d.getPlayerClass(), x + 6, y + 6, pw - 12, modelH - 2);
+        }
+        if (over(x + 5, y + 5, pw - 10, modelH)) tooltip = List.of(Component.literal(showModel ? "§7點一下換回主職圖" : "§7點一下看自己的角色"));
+        hits.add(new Hit("model", x + 5, y + 5, pw - 10, modelH, () -> showModel = !showModel));
 
         int cx = x + pw / 2;
         int ly = y + modelH + 10;
         Theme.center(g, Theme.fit(p == null ? "?" : p.getName().getString(), pw - 10), cx, ly, Theme.TEXT);
         ly += 12;
-        Theme.center(g, Theme.fit(s.className(d.getPlayerClass()) + " · " + s.jobName(d.getFocus()), pw - 10), cx, ly, Theme.GOLD);
+        Theme.center(g, Theme.fit(s.raceName(d.getRace()) + " · " + s.className(d.getPlayerClass()) + " · " + s.jobName(d.getFocus()), pw - 8), cx, ly, Theme.GOLD);
         ly += 15;
 
         String cls = d.getPlayerClass();
@@ -395,6 +539,8 @@ public class RpgStatusScreen extends PanelScreen {
         }
         boolean admin = p != null && p.hasPermissions(2);
         int bw = admin ? pw - 44 : pw - 10;
+        button(g, "hud_edit", "調整畫面位置", x + 5, y + ph - 35, pw - 10, 14, true, Theme.BORDER,
+                () -> Minecraft.getInstance().setScreen(new HudEditScreen(this)));
         button(g, "hud", "等級條：" + (RpgHud.enabled() ? "顯示" : "隱藏"), x + 5, y + ph - 19, bw, 14,
                 true, Theme.BORDER, RpgHud::toggle);
         if (admin) {
@@ -430,13 +576,18 @@ public class RpgStatusScreen extends PanelScreen {
         int footY = y + ch - 18;
         int listY = y + 25;
         int listH = footY - 4 - listY;
-        int rowH = Math.max(31, listH / Math.max(1, stats.size()));
-        scrollArea(g, x, listY, cw, listH, rowH * stats.size() - 3);
+        int[] rows = new int[stats.size()];
+        int sum = -3;
+        for (int i = 0; i < rows.length; i++) sum += rows[i] = statText(d, stats.get(i), cw - 6).size() * 10 + 17;
+        int spare = Math.max(0, listH - sum) / Math.max(1, rows.length);
+        scrollArea(g, x, listY, cw, listH, sum);
         int rowW = cw - (scrollMax > 0 ? 6 : 0);
 
         clip(g, x, listY, cw, listH);
+        int next = listY - scroll;
         for (int i = 0; i < stats.size(); i++) {
-            int ry = listY + i * rowH - scroll;
+            int ry = next, rowH = rows[i] + Math.min(8, spare);
+            next += rowH;
             if (ry + rowH <= listY || ry >= listY + listH) continue;
             statRow(g, d, stats.get(i), x, ry, rowW, rowH - 3, left);
         }
@@ -449,15 +600,29 @@ public class RpgStatusScreen extends PanelScreen {
         if (dirty) Theme.text(g, "尚未套用", x + 1, footY + 5, Theme.GOLD);
     }
 
+    /** 屬性說明 (套用後的總效果)，太長會分成兩行，再放不下就省略 (指著看得到全部)。 */
+    private List<FormattedCharSequence> statText(PlayerRpgData d, RpgSetting.StatDef st, int rw) {
+        int total = d.getStat(st.id()) + pending.getOrDefault(st.id(), 0) + RpgSetting.get().classDef(d.getPlayerClass()).startStats().getOrDefault(st.id(), 0);
+        List<String> parts = EffectText.statLines(st.effects(), Math.max(1, total));
+        for (int n = parts.size(); ; n--) {
+            String desc = (total > 0 ? "" : "每點 ") + String.join("、", parts.subList(0, n)) + (n < parts.size() ? "…" : "");
+            List<FormattedCharSequence> lines = this.font.split(Component.literal(desc), rw - 38 - 48);
+            if (lines.size() <= 2 || n <= 1) return lines;
+        }
+    }
+
     private void statRow(GuiGraphics g, PlayerRpgData d, RpgSetting.StatDef st, int x, int y, int rw, int rh, int left) {
         int have = d.getStat(st.id());
         int add = pending.getOrDefault(st.id(), 0);
         boolean hov = over(x, y, rw, rh) && my >= viewY && my < viewY + viewH;
-        Theme.panel(g, x, y, rw, rh, hov ? Theme.PANEL_HI : Theme.SLOT, add > 0 ? Theme.GOLD : Theme.BORDER);
-        Theme.icon(g, st.id(), x + 4, y + (rh - 24) / 2, 24);
+        Theme.panel(g, x, y, rw, rh, hov ? Theme.PANEL_HI : Theme.SLOT, add > 0 ? Theme.GOLD : hov ? Theme.accent(st.id()) : Theme.BORDER);
+        g.fill(x + 1, y + 2, x + 3, y + rh - 2, Theme.accent(st.id()));
+        Theme.icon(g, st.id(), x + 8, y + (rh - 22) / 2, 22);
 
-        int tx = x + 33;
-        int ty = y + Math.max(2, (rh - 28) / 2);
+        List<FormattedCharSequence> lines = statText(d, st, rw);
+        int shownLines = lines.size();
+        int tx = x + 38;
+        int ty = y + Math.max(2, (rh - 8 - shownLines * 10) / 2);
         Theme.text(g, st.displayName(), tx, ty, Theme.TEXT);
         int nx = tx + this.font.width(st.displayName()) + 6;
         Theme.text(g, String.valueOf(have), nx, ty, Theme.GOLD);
@@ -466,10 +631,8 @@ public class RpgStatusScreen extends PanelScreen {
         int gift = RpgSetting.get().classDef(d.getPlayerClass()).startStats().getOrDefault(st.id(), 0);
         if (gift > 0) Theme.text(g, "主職 +" + gift, nx + this.font.width(have + (add > 0 ? " +" + add : "")) + 10, ty, Theme.BLUE);
         int total = have + add + gift;
-        String desc = (total > 0 ? "" : "每點 ") + String.join("、", EffectText.statLines(st.effects(), Math.max(1, total)));
         int color = add > 0 ? Theme.GREEN : total > 0 ? Theme.TEXT : Theme.SUB;
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(desc), rw - 33 - 48);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+        for (int i = 0; i < shownLines; i++) {
             g.drawString(this.font, lines.get(i), tx, ty + 10 + i * 10, color, false);
         }
 
@@ -509,11 +672,70 @@ public class RpgStatusScreen extends PanelScreen {
         pending.clear();
     }
 
+    // ---------------- 整體 ----------------
+    /** 自動測試用：假裝滑鼠在某處，null = 恢復。 */
+    public static void point(int[] at) { pointer = at; }
+
+    /** 自動測試用：第幾列 (不含捲動)、第幾欄 (-1 = 名稱) 的位置；row = -1 是標題。 */
+    public int[] overviewAt(int row, int column) {
+        int x = PAD + 108 + PAD + 5, cw = w - (PAD + 108 + PAD) - PAD - 10, col = Math.min(46, (cw - 6 - 74) / 5), nameW = cw - 6 - col * 5, y = PAD + 24 + 5;
+        return new int[] {column < 0 ? x + 20 : x + nameW + column * col + col / 2, row < 0 ? y + 6 : y + 16 + row * 14 + 6};
+    }
+
+    /** 一列一種能力，欄位是哪一類給的。滑鼠放在格子上看是哪幾件、怎麼算。 */
+    private void drawOverview(GuiGraphics g, int x, int y, int cw, int ch) {
+        OverviewPayload now = OverviewPayload.current;
+        int col = Math.min(46, (cw - 6 - 74) / 5), nameW = cw - 6 - col * 5, rowH = 14;
+        String[] heads = {OverviewText.GROUPS[0], OverviewText.GROUPS[1], OverviewText.GROUPS[2], OverviewText.GROUPS[3], "合計"};
+        Theme.text(g, "放上去看明細", x + 2, y + 3, Theme.DIM);
+        for (int i = 0; i < 5; i++) {
+            int cx = x + nameW + i * col;
+            boolean hov = over(cx, y, col, 13);
+            Theme.round(g, cx + 1, y, col - 2, 13, hov ? Theme.PANEL_HI : Theme.SLOT);
+            Theme.center(g, heads[i], cx + col / 2, y + 3, i == 4 ? Theme.GOLD : hov ? Theme.TEXT : Theme.SUB);
+            if (hov) tooltip = i < 4 ? OverviewText.groupTip(now, i) : List.of(Component.literal("§6合計§7　你現在的數值" + (OverviewText.admin() ? "，放在數字上看怎麼算" : "")));
+        }
+        List<OverviewPayload.Late> late = now.trinkets() ? List.of(now.mob(), now.boss()) : List.of();
+        int damage = (int) now.rows().stream().filter(r -> r.key().startsWith(OverviewPayload.DAMAGE)).count(); // 飾品加傷接在傷害加成下面
+        int count = now.rows().size() + late.size(), listY = y + 16, listH = ch - 16;
+        scrollArea(g, x, listY, cw, listH, count * rowH);
+        clip(g, x, listY, cw, listH);
+        for (int i = 0; i < count; i++) {
+            int ry = listY + i * rowH - scroll;
+            if (ry + rowH <= listY || ry >= listY + listH) continue;
+            int extra = i - damage;
+            boolean isLate = extra >= 0 && extra < late.size(), seen = my >= listY && my < listY + listH, hov = seen && over(x, ry, cw - 6, rowH);
+            if (hov || i % 2 == 0) g.fill(x, ry, x + cw - 6, ry + rowH - 1, hov ? Theme.PANEL_HI : 0x40101420);
+            if (isLate) {
+                OverviewPayload.Late l = late.get(extra);
+                Theme.text(g, Theme.fit(OverviewText.BY[now.kind()] + (extra == 1 ? "加傷 Boss" : "加傷 小怪"), nameW - 4), x + 2, ry + 3, Theme.TEXT);
+                String text = l.hits() == 0 ? "先打幾下" : (l.given() >= 1 ? "+" : "") + Math.round((l.given() - 1) * 100) + "%";
+                Theme.right(g, Theme.fit(text, col * 5 - 4), x + nameW + (l.hits() == 0 ? col * 2 + 16 : now.kind() == OverviewPayload.BY_GEAR ? col : col * 2) - 3, ry + 3, l.hits() == 0 ? Theme.DIM : l.given() < 1 ? Theme.RED : Theme.GREEN);
+                if (l.hits() > 0) Theme.right(g, text, x + nameW + col * 5 - 3, ry + 3, Theme.GOLD);
+                if (hov) tooltip = OverviewText.lateTip(l, extra == 1, now.kind());
+                continue;
+            }
+            OverviewPayload.Row r = now.rows().get(i < damage ? i : i - late.size());
+            Theme.text(g, Theme.fit(OverviewText.name(r.key()), nameW - 4), x + 2, ry + 3, Theme.TEXT);
+            for (int k = 0; k < 4; k++) {
+                double v = OverviewText.cell(r, k);
+                boolean zero = Math.abs(v) < 1.0E-6;
+                Theme.right(g, zero ? "-" : Theme.fit(OverviewText.signed(r.key(), v), col), x + nameW + (k + 1) * col - 3, ry + 3, zero ? Theme.DIM : v < 0 ? Theme.RED : Theme.GREEN);
+                if (seen && over(x + nameW + k * col, ry, col, rowH)) tooltip = OverviewText.cellTip(r, k);
+            }
+            double total = OverviewText.total(r);
+            Theme.right(g, Theme.fit(r.key().startsWith(OverviewPayload.DAMAGE) ? OverviewText.signed(r.key(), total) : OverviewText.show(r.key(), total), col), x + nameW + col * 5 - 3, ry + 3, Theme.GOLD);
+            if (seen && (over(x, ry, nameW, rowH) || over(x + nameW + 4 * col, ry, col, rowH))) tooltip = OverviewText.totalTip(r);
+        }
+        g.disableScissor();
+        if (count == 0) Theme.center(g, "讀取中", x + cw / 2, listY + 20, Theme.SUB);
+    }
+
     // ---------------- 熟練 ----------------
     private void drawProfs(GuiGraphics g, PlayerRpgData d, int x, int y, int cw, int ch) {
         RpgSetting s = RpgSetting.get();
         List<String> profs = s.activeProfs();
-        int rowH = Math.min(54, (ch + 3) / profs.size());
+        int rowH = Math.min(68, (ch + 3) / profs.size());
         for (int i = 0; i < profs.size(); i++) {
             String key = profs.get(i);
             int ry = y + i * rowH;
@@ -522,16 +744,18 @@ public class RpgStatusScreen extends PanelScreen {
             int lvl = s.profLevel(total);
             boolean max = lvl >= s.profMaxLevel();
             Theme.panel(g, x, ry, cw, rh, Theme.SLOT, Theme.BORDER);
-            Theme.icon(g, key, x + 6, ry + (rh - 26) / 2, 26);
-            int tx = x + 38;
+            int color = Theme.accent(key), ic = Math.min(52, rh - 8);
+            g.fill(x + 1, ry + 2, x + 3, ry + rh - 2, color);
+            Theme.icon(g, key, x + 8, ry + (rh - ic) / 2, ic);
+            int tx = x + 16 + ic;
             int rx = x + cw - 7;
             int ty = ry + (rh - 30) / 2;
             String name = RpgRules.profDisplayName(key);
-            Theme.text(g, name, tx, ty, Theme.TEXT);
+            Theme.text(g, name, tx, ty, color);
             Theme.text(g, "Lv." + lvl, tx + this.font.width(name) + 6, ty, Theme.GOLD);
             Theme.right(g, name + "傷害"
                     + " +" + EffectText.trim(lvl * s.profBonusPerLevel(key) * 100.0) + "%", rx, ty, Theme.GREEN);
-            Theme.bar(g, tx, ty + 11, rx - tx, 7, s.profProgress(total), max ? Theme.GOLD : Theme.BLUE);
+            Theme.bar(g, tx, ty + 11, rx - tx, 7, s.profProgress(total), max ? Theme.GOLD : color);
             Theme.text(g, profHint(key), tx, ty + 21, Theme.SUB);
             Theme.right(g, max ? "已滿級" : String.format(Locale.ROOT, "%.0f / %.0f",
                     total - s.profThreshold(lvl), s.profCost(lvl + 1)), rx, ty + 21, Theme.SUB);
@@ -577,6 +801,10 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.center(g, "伺服器沒有開放組隊", x + cw / 2, top + bh / 2 - 4, Theme.SUB);
             return;
         }
+        if (!now.members().isEmpty()) {
+            if (now.members().get(0).name().equals(myName())) button(g, "party_disband", "解散", x + cw - 83, y, 40, 16, true, Theme.RED, () -> party("disband"));
+            button(g, "party_leave", "離開", x + cw - 40, y, 40, 16, true, Theme.BORDER, () -> party("leave"));
+        }
         if (partyView == 1) drawTotals(g, now, x, top, cw, bh);
         else drawMembers(g, now, x, top, cw, bh);
     }
@@ -600,20 +828,21 @@ public class RpgStatusScreen extends PanelScreen {
             button(g, "party_decline", "拒絕", x + cw - 42, top + 2, 38, 16, true, Theme.RED, () -> party("decline"));
             top += 24;
         }
-        if (members.isEmpty()) {
-            Theme.text(g, "還沒有隊伍，邀請別人就會自動建立", x + 1, top + 4, Theme.GOLD);
-        } else {
-            Theme.text(g, members.size() + " / " + s.partyMaxSize() + " 人", x + 1, top + 4, Theme.GOLD);
+        String each = EffectText.trim(s.partyBonus() * 100);
+        if (!members.isEmpty()) {
+            String count = members.size() + " / " + s.partyMaxSize() + " 人";
+            Theme.text(g, count, x + 1, top + 4, Theme.GOLD);
+            Theme.text(g, Theme.fit("總經驗 +" + EffectText.trim(Math.round(now.bonus() * 1000) / 10.0) + "%", cw - 148 - this.font.width(count)), x + 9 + this.font.width(count), top + 4,
+                    now.bonus() > 0 ? Theme.GREEN : Theme.SUB);
+            if (over(x, top, cw - 136, 16)) tooltip = List.of(Component.literal("§7同維度 " + EffectText.trim(s.partyRange()) + " 格內一起分經驗，附近每多一人 +" + each + "%"));
             boolean fire = now.friendlyFire();
-            button(g, "party_fire", "友傷：" + (fire ? "開" : "關"), x + cw - 146, top, 60, 16, leader,
+            button(g, "party_fire", "友傷：" + (fire ? "開" : "關"), x + cw - 60, top, 60, 16, leader,
                     fire ? Theme.RED : Theme.GREEN, () -> party("friendlyfire " + (fire ? "off" : "on")));
             int even = now.even();
-            button(g, "party_share", "分配：" + (even >= 100 ? "平均" : even <= 0 ? "看傷害" : "混合"), x + cw - 217, top, 68, 16, leader, Theme.BLUE,
+            button(g, "party_share", "分配：" + (even >= 100 ? "平均" : even <= 0 ? "看傷害" : "混合"), x + cw - 131, top, 68, 16, leader, Theme.BLUE,
                     () -> party("share " + (even >= 100 ? "damage" : even <= 0 ? "mixed" : "even")));
-            if (leader) button(g, "party_disband", "解散", x + cw - 83, top, 40, 16, true, Theme.RED, () -> party("disband"));
-            button(g, "party_leave", "離開", x + cw - 40, top, 40, 16, true, Theme.BORDER, () -> party("leave"));
+            top += 20;
         }
-        top += 20;
         // 隊友在上，下面接可以邀請的人，共用一個捲動區
         List<String> others = new ArrayList<>();
         boolean canInvite = leader && members.size() < s.partyMaxSize();
@@ -624,48 +853,75 @@ public class RpgStatusScreen extends PanelScreen {
             }
             others.sort(String.CASE_INSENSITIVE_ORDER);
         }
-        int vh = y + ch - 12 - top;
+        int vh = y + ch - top;
         int rowH = 21;
-        scrollArea(g, x, top, cw, vh, members.size() * rowH + (leader ? 14 + Math.max(1, others.size()) * rowH : 0));
+        int inner = cw - 6, cardW = (inner - 4) / 2, cardH = 48;
+        int slots = members.size() + (members.size() % 2 == 1 && members.size() < s.partyMaxSize() ? 1 : 0); // 只補滿最後一排，不把邀請名單擠下去
+        int grid = members.isEmpty() ? 46 : (slots + 1) / 2 * cardH;
+        scrollArea(g, x, top, cw, vh, grid + (leader ? 14 + Math.max(1, (others.size() + 1) / 2) * rowH : 0));
         clip(g, x, top, cw, vh);
         int ry = top - scroll;
-        int inner = cw - 6;
-        for (int i = 0; i < members.size(); i++, ry += rowH) {
-            PartyPayload.Member m = members.get(i);
-            boolean near = m.state() == PartyPayload.NEAR;
-            Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, i == 0 ? Theme.GOLD : Theme.BORDER);
-            RpgHud.face(g, m.id(), x + 4, ry + 3, 13);
-            Theme.text(g, Theme.fit(m.name(), 62), x + 20, ry + 6, near ? Theme.TEXT : Theme.DIM);
-            if (m.state() == PartyPayload.OFFLINE) Theme.text(g, "離線", x + 86, ry + 6, Theme.DIM);
+        if (members.isEmpty()) {
+            Theme.panel(g, x, ry, inner, 42, Theme.SLOT, Theme.BORDER);
+            Theme.center(g, "還沒有隊伍", x + inner / 2, ry + 9, Theme.GOLD);
+            Theme.center(g, Theme.fit("邀請別人就會自動建立，附近每多一人總經驗 +" + each + "%", inner - 8), x + inner / 2, ry + 24, Theme.SUB);
+        }
+        double best = Math.max(1.0, members.stream().mapToDouble(PartyPayload.Member::damage).sum());
+        for (int i = 0; i < slots; i++) {
+            int cx = x + i % 2 * (cardW + 4), cy = ry + i / 2 * cardH;
+            if (i < members.size()) memberCard(g, members.get(i), i == 0, leader && i > 0 && shown(cy, cardH, top, vh), members.get(i).damage() / best, cx, cy, cardW, cardH - 4);
             else {
-                Theme.text(g, "Lv." + m.level(), x + 86, ry + 6, Theme.GREEN);
-                if (near) Theme.bar(g, x + 120, ry + 6, Math.max(20, inner - 120 - (leader && i > 0 ? 92 : 46)), 7, m.health(), Theme.RED);
-                else Theme.text(g, "太遠，分不到", x + 120, ry + 6, Theme.DIM);
-            }
-            if (i == 0) Theme.right(g, "隊長", x + inner - 6, ry + 6, Theme.GOLD);
-            else if (leader && shown(ry, rowH, top, vh)) {
-                button(g, "party_leader_" + m.name(), "升隊長", x + inner - 80, ry + 1, 40, 17, true, Theme.BORDER, () -> party("leader " + m.name()));
-                button(g, "party_kick_" + m.name(), "踢出", x + inner - 38, ry + 1, 36, 17, true, Theme.BORDER, () -> party("kick " + m.name()));
+                Theme.panel(g, cx, cy, cardW, cardH - 4, 0xFF151A25, 0xFF262E3F);
+                Theme.center(g, "＋ 空位", cx + cardW / 2, cy + (cardH - 12) / 2, Theme.DIM);
             }
         }
+        ry += grid;
         if (leader) {
             Theme.text(g, "邀請線上玩家", x + 1, ry + 3, Theme.SUB);
             ry += 14;
             if (others.isEmpty()) Theme.text(g, canInvite ? "目前沒有可以邀請的人" : "隊伍已滿", x + 5, ry + 5, Theme.DIM);
-            for (String n : others) {
-                Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, Theme.BORDER);
-                Theme.text(g, Theme.fit(n, inner - 60), x + 5, ry + 6, Theme.TEXT);
-                if (shown(ry, rowH, top, vh)) {
-                    button(g, "party_invite_" + n, "邀請", x + inner - 38, ry + 1, 36, 17, true, Theme.GREEN, () -> party("invite " + n));
-                }
-                ry += rowH;
+            for (int i = 0; i < others.size(); i++) {
+                String n = others.get(i);
+                int cx = x + i % 2 * (cardW + 4), cy = ry + i / 2 * rowH;
+                Theme.panel(g, cx, cy, cardW, rowH - 2, Theme.SLOT, Theme.BORDER);
+                var info = mc.getConnection().getPlayerInfo(n);
+                if (info != null) RpgHud.face(g, info.getProfile().getId(), cx + 3, cy + 3, 13);
+                Theme.text(g, Theme.fit(n, cardW - 62), cx + 20, cy + 6, Theme.TEXT);
+                if (shown(cy, rowH, top, vh)) button(g, "party_invite_" + n, "邀請", cx + cardW - 38, cy + 1, 36, 17, true, Theme.GREEN, () -> party("invite " + n));
             }
         }
         g.disableScissor();
-        String each = EffectText.trim(s.partyBonus() * 100);
-        Theme.text(g, Theme.fit(members.isEmpty() ? "同維度 " + EffectText.trim(s.partyRange()) + " 格內一起分經驗，每多一人總經驗 +" + each + "%"
-                : "目前總經驗 +" + EffectText.trim(Math.round(now.bonus() * 1000) / 10.0) + "% (附近每多一人 +" + each + "%)", cw),
-                x + 1, y + ch - 9, now.bonus() > 0 ? Theme.GREEN : Theme.SUB);
+    }
+
+    /** 隊員卡片：頭像、名字、等級、主職、血量，下面細條是全隊傷害占比。 */
+    private void memberCard(GuiGraphics g, PartyPayload.Member m, boolean captain, boolean manage, double share, int x, int y, int cw, int ch) {
+        boolean online = m.state() != PartyPayload.OFFLINE, near = m.state() == PartyPayload.NEAR, hasClass = !RpgRules.NONE.equals(m.cls());
+        int accent = online && hasClass ? Theme.accent(m.cls()) : Theme.BORDER;
+        Theme.panel(g, x, y, cw, ch, Theme.SLOT, captain ? Theme.GOLD : Theme.BORDER);
+        g.fill(x + 1, y + 2, x + 3, y + ch - 2, accent);
+        RpgHud.face(g, m.id(), x + 6, y + 4, 22);
+        if (!near) g.fill(x + 6, y + 4, x + 28, y + 26, 0x90101010);
+        if (online && hasClass) Theme.icon(g, m.cls(), x + 20, y + 16, 12);
+        int tx = x + 35, right = x + cw - 5;
+        Theme.text(g, Theme.fit(m.name(), cw - 40 - (captain ? 24 : manage ? 38 : 0)), tx, y + 5, near ? Theme.TEXT : Theme.DIM);
+        String lv = online ? "Lv." + m.level() : "離線";
+        Theme.text(g, lv, tx, y + 16, online ? Theme.GOLD : Theme.DIM);
+        if (online && hasClass) Theme.text(g, RpgSetting.get().className(m.cls()), tx + this.font.width(lv) + 5, y + 16, accent);
+        if (captain) Theme.right(g, "隊長", right, y + 5, Theme.GOLD);
+        if (manage) {
+            button(g, "party_leader_" + m.name(), "升隊長", x + cw - 39, y + 2, 36, 12, true, Theme.BORDER, () -> party("leader " + m.name()));
+            button(g, "party_kick_" + m.name(), "踢出", x + cw - 39, y + 15, 36, 12, true, Theme.RED, () -> party("kick " + m.name()));
+        }
+        if (!online) return;
+        if (!near) {
+            Theme.text(g, "太遠，分不到經驗", x + 7, y + 31, Theme.DIM);
+            return;
+        }
+        String hp = (int) Math.ceil(m.health() * m.maxHealth()) + "/" + (int) Math.ceil(m.maxHealth());
+        Theme.bar(g, x + 6, y + 30, cw - 16 - this.font.width(hp), 6, m.health(), m.health() <= 0.3F ? Theme.RED : m.health() <= 0.6F ? Theme.GOLD : Theme.GREEN);
+        Theme.right(g, hp, right, y + 29, Theme.TEXT);
+        Theme.bar(g, x + 6, y + 38, cw - 12, 3, share, Theme.BLUE);
+        if (over(x, y + 28, cw, ch - 28)) tooltip = List.of(Component.literal("§a血量 " + hp), Component.literal(String.format(Locale.ROOT, "§9全隊傷害的 %.0f%%", share * 100)));
     }
 
     /** 按鈕要完整露出才能按，避免按到捲動區外面。 */

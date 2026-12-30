@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:assassin_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:wither_rose"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.assassin_chain.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.assassin_chain.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

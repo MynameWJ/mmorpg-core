@@ -94,6 +94,20 @@ final class TaczCompat {
         }
     }
 
+    static Object packKey() {
+        typeMedian(""); // 需要時會重算
+        synchronized (CACHE) { return medians; }
+    }
+
+    static void register() {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((com.tacz.guns.api.event.common.EntityHurtByGunEvent.Pre e) -> {
+            if (!e.isHeadShot() || e.getAttacker() == null || e.getAttacker().level().isClientSide()) return;
+            if (!(e.getAttacker() instanceof net.minecraft.world.entity.player.Player) && !MaidCompat.isMaid(e.getAttacker().getType())) return;
+            GunCompat.Gun gun = gun(e.getGunId());
+            if (gun != null) e.setHeadshotMultiplier((float) (e.getHeadshotMultiplier() * com.mmorpgcore.config.RpgSetting.get().gunHeadFactor(gun)));
+        });
+    }
+
     static List<ResourceLocation> allGuns() {
         return TimelessAPI.getAllCommonGunIndex().stream().map(Map.Entry::getKey).sorted().toList();
     }
@@ -125,8 +139,9 @@ final class TaczCompat {
         }
         ExplosionData boom = b.getExplosionData();
         boolean explosive = boom != null && boom.isExplode();
-        if (explosive) shot += boom.getDamage();
-        shot = Math.max(0.1, shot);
+        double blast = explosive ? boom.getDamage() : 0.0;
+        shot = Math.max(0.1, shot + blast);
+        double head = extra == null ? 1.0 : Math.max(0.0, extra.getHeadShotMultiplier());
 
         double interval = interval(d);
         int mag = Math.max(1, d.getAmmoAmount());
@@ -135,7 +150,7 @@ final class TaczCompat {
         // 打小怪靠爆發、打 Boss 靠持續輸出，取幾何平均當作這把槍的綜合威力
         double dps = Math.sqrt(burst * sustained);
         LogUtils.getLogger().debug("[MMORPG Core] 槍械 {} 每發 {} 爆發 {} 持續 {}", id, shot, burst, sustained);
-        return new GunCompat.Gun(id, d.getAmmoId(), shot, dps, explosive, type);
+        return new GunCompat.Gun(id, d.getAmmoId(), shot, dps, explosive, type, head, Math.max(0.0, Math.min(1.0, blast / shot)));
     }
 
     private static double interval(GunData d) {

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:job_10",
+  "display": {
+    "icon": {
+      "id": "minecraft:rabbit_stew"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.chef_serve.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.chef_serve.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

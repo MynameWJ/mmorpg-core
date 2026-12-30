@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:race_angel",
+  "display": {
+    "icon": {
+      "id": "minecraft:gunpowder"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.combo_angel_gunner.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.combo_angel_gunner.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

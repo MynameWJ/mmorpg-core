@@ -67,7 +67,7 @@ public final class AttributeUpdater {
             String statPath = sanitize(stat.id());
             List<Effect> effects = stat.effects();
             for (int i = 0; i < effects.size(); i++) {
-                apply(player, effects.get(i), points, "stat/" + statPath + "/" + i);
+                apply(player, effects.get(i), setting.grown(data, stat.id(), points), "stat/" + statPath + "/" + i);
             }
         }
 

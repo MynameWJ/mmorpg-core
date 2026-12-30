@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class ModPayloads {
     private ModPayloads() {}
 
-    public static final String PROTOCOL_VERSION = "8";
+    public static final String PROTOCOL_VERSION = "12";
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -36,6 +36,8 @@ public final class ModPayloads {
         registrar.playToClient(SyncMaidPayload.TYPE, SyncMaidPayload.STREAM_CODEC, ModPayloads::handleMaid);
         registrar.playToClient(PartyPayload.TYPE, PartyPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() -> PartyPayload.current = payload));
+        registrar.playToClient(OverviewPayload.TYPE, OverviewPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() -> OverviewPayload.current = payload));
         registrar.playToClient(OreSensePayload.TYPE, OreSensePayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() -> com.mmorpgcore.client.OreSense.receive(payload))); // 只有客戶端會執行到
         registrar.playToClient(AdminConfigPayload.TYPE, AdminConfigPayload.STREAM_CODEC, ModPayloads::handleAdminConfig);
@@ -52,15 +54,15 @@ public final class ModPayloads {
                 ModPayloads::handleRequestSync);
     }
 
-    private static final java.util.Map<java.util.UUID, Integer> TAB_LEVEL = new java.util.HashMap<>();
+    private static final java.util.Map<java.util.UUID, String> TAB_SHOWN = new java.util.HashMap<>();
 
     /** 由 RpgSync 呼叫：發送資料快照給玩家。 */
     public static void sendSync(ServerPlayer player) {
         Achievements.progress(player);
         PlayerRpgData snapshot = RpgService.data(player).copy();
         PacketDistributor.sendToPlayer(player, new SyncPlayerRpgDataPayload(snapshot, Mitigation.of(player)));
-        Integer shown = TAB_LEVEL.put(player.getUUID(), snapshot.getLevel());
-        if (shown == null || shown != snapshot.getLevel()) player.refreshTabListName();
+        String now = snapshot.getLevel() + " " + snapshot.getPlayerClass();
+        if (!now.equals(TAB_SHOWN.put(player.getUUID(), now))) player.refreshTabListName();
     }
 
     /** 發送 setting.toml 內容給玩家 (登入時、/rpg reload 時)。 */
@@ -149,7 +151,9 @@ public final class ModPayloads {
 
     private static void handleRequestSync(RequestSyncPayload payload, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            if (ctx.player() instanceof ServerPlayer player) RpgSync.sync(player);
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            RpgSync.sync(player);
+            PacketDistributor.sendToPlayer(player, com.mmorpgcore.logic.Overview.of(player));
         });
     }
 }

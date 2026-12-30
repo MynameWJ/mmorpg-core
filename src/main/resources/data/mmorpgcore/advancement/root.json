@@ -1,7 +1,7 @@
 {
   "display": {
     "icon": {
-      "id": "minecraft:experience_bottle"
+      "id": "minecraft:player_head"
     },
     "title": {
       "translate": "advancements.mmorpgcore.root.title"

@@ -52,9 +52,9 @@ public final class MobSettingTemplate {
         t.entry("normal", "1.0");
         t.entry("elite", "1.2");
         t.entry("boss", "1.5").blank();
-        t.comment("等級壓制：怪物每比玩家高 1 級，該玩家打牠的傷害減少、牠打該玩家的傷害增加的比例 (0.015 = 1.5%)。",
+        t.comment("等級壓制：怪物每比玩家高 1 級，該玩家打牠的傷害減少、牠打該玩家的傷害增加的比例 (0.0165 = 1.65%)。",
                 "依每位玩家自己的等級計算，不影響隊友。填 0 = 關閉。");
-        t.entry("suppression_per_level", "0.015");
+        t.entry("suppression_per_level", "0.0165");
         t.comment("玩家傷害最多被壓制多少 (0.9 = 最少還有 10% 傷害)");
         t.entry("suppression_max_reduction", "0.9").blank();
         t.comment("玩家每比怪物高 1 級，受到的傷害減少的比例 (0.01 = 1%)。填 0 = 關閉");
@@ -98,6 +98,14 @@ public final class MobSettingTemplate {
         t.entry("player_gear_soft", "0.45");
         t.comment("超過上面那項的部分算幾成。1 = 和原版一樣 (好裝備幾乎無敵)，0 = 鑽石裝和鐵裝差不多");
         t.entry("player_gear_rate", "0.6").blank();
+        t.comment("正在用這些模組道具的玩家 (戴著、拿著、穿著)，道具的減傷與反傷會照作者寫的生效，不會被單下上限吃掉。",
+                "沒用這些道具的人完全照原本的公式算。填 [] = 關閉，也可以自己加其他飾品模組的 id");
+        t.list("trinket_mods", RpgMobSetting.DEFAULT_TRINKETS.toArray(String[]::new)).blank();
+        t.comment("(只對上面那些人) 寫死數值的附帶傷害 (反傷飾品、其他模組的侵蝕、隕石) 跟著怪物血量成長幾成。",
+                "這類傷害不吃玩家的任何加成，怪物血量變多之後會完全沒感覺。原版的火燒、中毒、摔落不受影響。0 = 不成長，1 = 完全跟上");
+        t.entry("fixed_damage_share", "0.5").blank();
+        t.comment("戴著這些飾品的玩家，被怪物打時「受到的傷害加倍」會完整生效，不會被上面的單下上限壓掉 (例如七咒之戒)。填 [] = 關閉");
+        t.list("full_pain_items", RpgMobSetting.DEFAULT_PAIN.toArray(String[]::new)).blank();
 
         t.comment("各分級的細部設定：",
                 "  health_growth / damage_growth = 隨等級成長的速度 (1 = 完整吃到下面 mob_stat 的成長)。",
@@ -107,10 +115,12 @@ public final class MobSettingTemplate {
                 "     預設以「沒附魔的鐵裝打起來普通」為基準，鑽石、獄髓與保護附魔會越來越耐打。",
                 "  max_hit = 單次攻擊最多打掉標準血量的多少，避免滿血被秒殺 (0 = 不限制；等級壓制另外加上去)",
                 "  xp = 擊殺經驗倍率",
-                "  health_reference / damage_reference = 標準怪的原版血量與單下傷害，超過的部分成長變少 (0 = 不限制)");
-        tier(t, "NORMAL", 1.0, 0.45, 0.42, 0.4, 0.6, 1.0, 20, 3);
-        tier(t, "ELITE", 0.44, 0.05, 0.04, 0.0, 0.35, 1.5, 27, 13);
-        tier(t, "BOSS", 0.44, 0.04, 0.03, 0.0, 0.5, 2.0, 500, 30);
+                "  health_reference / damage_reference = 標準怪的原版血量與單下傷害，超過的部分成長變少 (0 = 不限制)",
+                "  late_health / late_damage = 超過 60 級後，每多一級血量與傷害另外乘多少 (0.01 = 每級 +1%，可以是負的)。60 級以下完全不受影響",
+                "     預設是讓 100 級的難度約為 60 級的 0.92 倍，三種怪原本的成長不同，所以有加有減");
+        tier(t, "NORMAL", 1.0, 0.45, 0.42, 0.4, 0.6, 1.0, 20, 3, -0.0035, -0.006);
+        tier(t, "ELITE", 0.44, 0.05, 0.04, 0.0, 0.35, 1.5, 27, 13, -0.0033, 0.003);
+        tier(t, "BOSS", 0.44, 0.04, 0.03, 0.0, 0.5, 2.0, 500, 30, 0.002, 0.0005);
         t.comment("哪些怪物屬於哪一級 (填生物 ID)。沒列出的：被模組標記為 Boss 的算 Boss，其餘算一般怪。",
                 "也可以在遊戲內用 /rpg admin tier <生物> <normal|elite|boss> 修改。");
         t.section("tier_list");
@@ -211,7 +221,7 @@ public final class MobSettingTemplate {
     }
 
     private static void tier(ConfigTemplate t, String id, double health, double damage, double vanilla, double curve,
-                             double maxHit, double xp, int healthRef, int damageRef) {
+                             double maxHit, double xp, int healthRef, int damageRef, double lateHealth, double lateDamage) {
         t.section("tier." + id);
         t.entry("health_growth", String.valueOf(health));
         t.entry("damage_growth", String.valueOf(damage));
@@ -220,7 +230,9 @@ public final class MobSettingTemplate {
         t.entry("max_hit", String.valueOf(maxHit));
         t.entry("xp", String.valueOf(xp));
         t.entry("health_reference", String.valueOf(healthRef));
-        t.entry("damage_reference", String.valueOf(damageRef)).blank();
+        t.entry("damage_reference", String.valueOf(damageRef));
+        t.entry("late_health", String.valueOf(lateHealth));
+        t.entry("late_damage", String.valueOf(lateDamage)).blank();
     }
 
     private static void mobStat(ConfigTemplate t, String id, String name, double weight, String note, String... effects) {

@@ -14,8 +14,22 @@ import net.minecraft.world.item.ItemStack;
 public final class GunCompat {
     private GunCompat() {}
 
-    /** shot = 一發 (含全部彈丸與爆炸) 的原始傷害；dps = 綜合每秒傷害；type = 槍包標的類型 (pistol、sniper…)。 */
-    public record Gun(ResourceLocation id, ResourceLocation ammo, double shot, double dps, boolean explosive, String type) {}
+    /** shot = 一發 (含全部彈丸與爆炸) 的原始傷害；dps = 綜合每秒傷害；type = 槍包標的類型 (pistol、sniper…)；head = 爆頭倍率；boom = 爆炸佔一發傷害的比例 (不吃爆頭)。 */
+    public record Gun(ResourceLocation id, ResourceLocation ammo, double shot, double dps, boolean explosive, String type, double head, double boom) {
+        /** 整發都算進去時，爆頭是打身體的幾倍。 */
+        public double headTotal() { return (1.0 - boom) * head + boom; }
+    }
+
+    /** 只在有裝 TaC Zero 時掛上爆頭事件。 */
+    public static void register() {
+        call(() -> {
+            TaczCompat.register();
+            return null;
+        }, null);
+    }
+
+    /** 目前已載入的槍包。重新載入或數量改變後會是不同的物件。 */
+    public static Object packKey() { return call(TaczCompat::packKey, GunCompat.class); }
 
     private static boolean broken;
 

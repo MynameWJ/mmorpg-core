@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:priest_60",
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.priest_boss.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.priest_boss.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

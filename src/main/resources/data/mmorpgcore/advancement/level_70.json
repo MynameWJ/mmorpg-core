@@ -1,14 +1,11 @@
 {
-  "parent": "mmorpgcore:level_60",
+  "parent": "mmorpgcore:level_65",
   "display": {
     "icon": {
-      "id": "minecraft:nether_star"
+      "id": "minecraft:blaze_rod"
     },
     "title": {
-      "translate": "advancements.mmorpgcore.level.title",
-      "with": [
-        "70"
-      ]
+      "translate": "advancements.mmorpgcore.level_70.title"
     },
     "description": {
       "translate": "advancements.mmorpgcore.level.description",

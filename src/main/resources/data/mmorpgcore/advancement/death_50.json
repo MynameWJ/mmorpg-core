@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:death_10",
+  "display": {
+    "icon": {
+      "id": "minecraft:red_bed"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.death_50.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.death_50.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

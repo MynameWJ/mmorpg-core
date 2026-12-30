@@ -47,7 +47,7 @@ final class ConfigValue {
             return "\"" + text + "\"";
         }
         double v = number(text);
-        if (v < 0 && !key.startsWith("offset_")) throw new IllegalArgumentException("這一項不能是負數");
+        if (v < 0 && !key.startsWith("offset_") && !key.startsWith("late_")) throw new IllegalArgumentException("這一項不能是負數");
         if (section.equals("leveling") && key.equals("max_level") && (v < 1 || v > RpgSetting.LEVEL_LIMIT || v != Math.rint(v))) {
             throw new IllegalArgumentException("等級上限必須是 1 到 " + RpgSetting.LEVEL_LIMIT + " 的整數");
         }
@@ -115,7 +115,7 @@ final class ConfigValue {
         return switch (key) {
             case "xp_formula", "cost_formula", "points_per_level", "dps_formula", "damage_formula",
                     "armor_formula", "toughness_formula",
-                    "protection_formula", "weapon_formula", "bow_formula" -> Set.of("level", "max_level");
+                    "protection_formula", "weapon_formula", "bow_formula", "spell_formula", "burst_formula", "crowd_formula" -> Set.of("level", "max_level");
             case "food_formula", "dish_formula" -> Set.of("nutrition", "saturation");
             case "combat_formula" -> Set.of("max_health", "mob_level", "player_level");
             default -> null;

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:root_class",
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_apple"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.priest_30.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.priest_30.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

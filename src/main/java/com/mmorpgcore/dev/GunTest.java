@@ -175,7 +175,7 @@ final class GunTest {
         AutoTest.step(15, () -> AutoTest.srv(p -> {
             double lost = 1000 - target.getHealth();
             GunCompat.Gun g = GunCompat.gun(ResourceLocation.fromNamespaceAndPath("tacz", id));
-            double expect = g.shot() * RpgSetting.get().gunFactor(1, g) * 1.15;
+            double expect = g.shot() * RpgSetting.get().gunFactor(1, g) * RpgSetting.get().gunEarly(1) * 1.15;
             AutoTest.check("爆炸傷害有平衡" + (swap ? " (發射後換手)" : ""), lost > 1 && lost <= expect * 1.6,
                     String.format(Locale.ROOT, "原始 %.0f → 實際 %.1f (預期最多約 %.1f) %s", g.shot(), lost, expect, lastResult));
             target.discard();

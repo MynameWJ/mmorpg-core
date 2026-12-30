@@ -296,6 +296,7 @@ public final class AdminScreen extends PanelScreen {
                 num(true, "difficulty", "burst_relief", "連續命中遞減強度", "0.1"),
                 pct(true, "difficulty", "burst_relief_max", "連續命中遞減上限", "0.05"),
                 pct(true, "difficulty", "burst_free", "一下多痛才算重擊", "0.05"),
+                num(true, "difficulty", "fixed_damage_share", "反傷等固定傷害跟上怪物血量幾成", "0.1"),
                 num(true, "difficulty", "burst_window", "幾秒內算連續命中", "0.5"),
                 pct(true, "difficulty", "crowd_relief", "被圍毆減傷 (每多一隻)", "0.01"),
                 pct(true, "difficulty", "crowd_relief_max", "被圍毆減傷上限", "0.05"),
@@ -326,6 +327,8 @@ public final class AdminScreen extends PanelScreen {
             out.add(num(true, sec, apothic ? "damage_growth" : "vanilla_damage_growth", t[1] + "傷害成長", t[0].equals("NORMAL") ? "0.05" : "0.01"));
             if (!apothic) out.add(num(true, sec, "vanilla_damage_curve", t[1] + "傷害成長曲線", "0.05"));
             out.add(num(true, sec, "health_growth", t[1] + "血量成長", "0.05"));
+            out.add(num(true, sec, "late_health", t[1] + "60 級後每級血量", "0.001"));
+            out.add(num(true, sec, "late_damage", t[1] + "60 級後每級傷害", "0.001"));
             out.add(num(true, sec, "damage_reference", t[1] + "標準傷害", "1"));
             out.add(num(true, sec, "health_reference", t[1] + "標準血量", t[0].equals("BOSS") ? "50" : "1"));
             out.add(num(true, sec, "xp", t[1] + "經驗倍率", "0.1"));
@@ -360,7 +363,7 @@ public final class AdminScreen extends PanelScreen {
                 of(false, "stat_points", "points_per_level", "每級屬性點", Type.TEXT),
                 num(false, "stat_points", "damage_soft", "單一屬性幾點後傷害打折", "10"),
                 pct(false, "stat_points", "damage_soft_rate", "打折後算幾成", "0.05"),
-                of(false, "display", "tab_level", "Tab 列表顯示等級", Type.BOOL),
+                of(false, "display", "tab_level", "Tab 列表顯示等級職業", Type.BOOL),
                 of(false, "general", "class_mode", "職業模式", Type.MODE));
     }
 
@@ -415,8 +418,20 @@ public final class AdminScreen extends PanelScreen {
                 of(false, "gear", "protection_formula", "保護附魔上限", Type.TEXT),
                 of(false, "gear", "weapon_formula", "近戰武器上限", Type.TEXT),
                 of(false, "gear", "bow_formula", "弓箭上限", Type.TEXT),
+                of(false, "gear", "spell_formula", "法術單下上限", Type.TEXT),
+                of(false, "gear", "burst_formula", "每秒傷害標準線", Type.TEXT),
+                num(false, "gear", "burst_seconds", "標準線算幾秒 (0 = 關閉)", "1"),
+                num(false, "gear", "late_boost_free", "打 Boss：飾品最多幾倍不打折 (0 = 關閉)", "0.05"),
+                num(false, "gear", "late_boost_free_trinket", "同上，有用七咒類道具時", "0.5"),
+                num(false, "gear", "late_health_free", "其他模組飾品血量最多幾倍不打折", "0.1"),
+                num(false, "gear", "late_boost_power", "飾品超過倍數發揮程度", "0.05"),
+                num(false, "gear", "late_boost_free_mob", "打一般怪：飾品最多幾倍不打折 (0 = 關閉)", "0.5"),
+                num(false, "gear", "late_extra_least", "飾品追加傷害用完額度時，主攻擊至少剩幾倍", "0.05"),
+                num(false, "gear", "trinket_heal", "戰鬥中飾品每秒最多回血 (0 = 不限)", "0.005"),
+                of(false, "gear", "crowd_formula", "清怪標準線 (0 = 關閉)", Type.TEXT),
+                num(false, "gear", "crowd_power", "清怪超過線發揮程度", "0.05"),
                 num(false, "gear", "excess_power", "防具超過發揮程度", "0.05"),
-                num(false, "gear", "weapon_excess_power", "武器超過發揮程度", "0.05"),
+                num(false, "gear", "weapon_excess_power", "武器法術超過發揮程度", "0.05"),
                 pct(false, "gear", "mob_wear", "耐久隨怪物等級加快", "0.05"));
     }
 
@@ -426,6 +441,7 @@ public final class AdminScreen extends PanelScreen {
             out.addAll(List.of(of(false, "gun", "enabled", "啟用槍械平衡", Type.BOOL),
                     of(false, "gun", "dps_formula", "槍械每秒傷害", Type.TEXT),
                     num(false, "gun", "quality_spread", "好槍與爛槍差距", "0.05"),
+                    of(false, "gun", "top_packs", "最強槍的基準槍包", Type.TEXT),
                     num(false, "gun", "soft_max", "軟上限從多少開始", "0.05"),
                     num(false, "gun", "soft_min", "軟下限從多少開始", "0.05"),
                     pct(false, "gun", "soft_rate", "超過上下限算幾成", "0.05"),
@@ -449,7 +465,22 @@ public final class AdminScreen extends PanelScreen {
     }
 
     // ---------------- 設定列 ----------------
-    private void rows(GuiGraphics g, List<Row> list, int x, int y, int rw, int bottom) {
+    /** 只有用得到的模組裝了才有意義的選項：七咒類道具、飾品欄。沒裝就不顯示，設定值照樣留著。 */
+    private boolean shown(String key) {
+        return switch (key) {
+            case "fixed_damage_share", "late_boost_free_trinket", "trinket_mods", "full_pain_items" ->
+                    current[1].getStringList("difficulty", "trinket_mods", com.mmorpgcore.config.RpgMobSetting.DEFAULT_TRINKETS).stream().anyMatch(ModCompat::isLoaded);
+            case "late_boost_free", "late_health_free", "late_boost_power", "late_boost_free_mob", "late_extra_least", "trinket_heal" -> ModCompat.isLoaded("curios") || ModCompat.isLoaded("accessories");
+            default -> true;
+        };
+    }
+    private List<Row> drawn = List.of();
+    /** 自動測試用：目前這頁有沒有列出這個選項。 */
+    public boolean lists(String key) { return drawn.stream().anyMatch(r -> r.key.equals(key)); }
+
+    private void rows(GuiGraphics g, List<Row> all, int x, int y, int rw, int bottom) {
+        List<Row> list = all.stream().filter(r -> shown(r.key)).toList();
+        drawn = list;
         int vh = bottom - y;
         scrollArea(g, x, y, rw, vh, list.size() * ROW_H);
         clip(g, x, y, rw, vh);

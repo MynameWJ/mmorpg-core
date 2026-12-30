@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 /** 掛載在有等級的生物身上的資料。initialized 防止重新載入區塊時重骰等級、疊加血量。 */
 public class MobLevelData {
     /** 數值算法版本：舊版存檔裡的怪物版本較低，載入時會依新規則重新計算。 */
-    public static final int REVISION = 3;
+    public static final int REVISION = 4;
 
     public static final Codec<MobLevelData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.INT.optionalFieldOf("level", 1).forGetter(MobLevelData::getLevel),

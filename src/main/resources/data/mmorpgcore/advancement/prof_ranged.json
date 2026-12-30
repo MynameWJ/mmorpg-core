@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:proficiency_max",
+  "display": {
+    "icon": {
+      "id": "minecraft:crossbow"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.prof_ranged.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.prof_ranged.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

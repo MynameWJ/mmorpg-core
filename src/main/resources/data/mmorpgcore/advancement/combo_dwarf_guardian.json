@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:race_dwarf",
+  "display": {
+    "icon": {
+      "id": "minecraft:brick_wall"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.combo_dwarf_guardian.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.combo_dwarf_guardian.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

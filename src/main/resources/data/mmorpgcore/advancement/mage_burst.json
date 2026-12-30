@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:mage_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:firework_rocket"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.mage_burst.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.mage_burst.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -31,6 +31,8 @@ public final class GearEventHandlers {
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player && player.tickCount % 5 == 0 && RpgService.isRealPlayer(player)) {
             GearScaling.update(player, RpgService.data(player).getLevel());
+            com.mmorpgcore.logic.TrinketHealth.update(player);
+            if (player.tickCount % 20 == 0) com.mmorpgcore.data.ShownStats.update(player);
         }
     }
 

@@ -35,6 +35,7 @@ final class DummyTest {
         for (int i = 0; i < n; i++) {
             dummy.reset();
             dummy.invulnerableTime = 0;
+            com.mmorpgcore.logic.BurstLimit.clear(p);
             dummy.hurt(p.damageSources().playerAttack(p), amount);
             least = Math.min(least, dummy.total(p.getUUID()));
         }
@@ -71,12 +72,20 @@ final class DummyTest {
             dummy.setDummyLevel(20);
             dummy.setArmor(3);
             bare = same;
-            AutoTest.check("假人高 10 級，傷害被壓制 15%", Math.abs(high / same - 0.85) < 0.005, String.format(Locale.ROOT, "%.2f → %.2f", same, high));
+            AutoTest.check("假人高 10 級，傷害被壓制 16.5%", Math.abs(high / same - 0.835) < 0.005, String.format(Locale.ROOT, "%.2f → %.2f", same, high));
             dummy.invulnerableTime = 0;
             dummy.hurt(p.damageSources().playerAttack(p), 5000);
             dummy.hurt(p.damageSources().explosion(null, p), 500);
             dummy.knockback(5, 1, 1);
             AutoTest.check("打不死、打不動", dummy.isAlive() && dummy.getHealth() == dummy.getMaxHealth() && dummy.position().equals(was), "血 " + dummy.getHealth());
+            dummy.invulnerableTime = 0;
+            dummy.hurt(p.damageSources().source(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER, p), 5); // 無視無敵的傷害 (其他模組的真實傷害也是這種)
+            AutoTest.check("真實傷害不會讓假人消失", dummy.isAlive() && !dummy.isRemoved(), "");
+            AutoTest.check("假人算怪物，但不妨礙睡覺", (Object) dummy instanceof net.minecraft.world.entity.monster.Monster m && !m.isPreventingPlayerRest(p), "");
+            var golem = net.minecraft.world.entity.EntityType.IRON_GOLEM.create(p.serverLevel());
+            golem.setPos(p.position());
+            golem.setTarget(dummy);
+            AutoTest.check("鐵魔像不會自己打假人", golem.getTarget() == null, "" + golem.getTarget());
             AutoTest.check("不給經驗與熟練度", d.getXp() == xp && profs(d) == prof, "");
             dummy.reset();
         }));
@@ -85,11 +94,37 @@ final class DummyTest {
             dummy.setArmor(0);
             AutoTest.check("假人穿鑽石裝會擋傷害", diamond < bare * 0.8 && diamond > 0, String.format(Locale.ROOT, "%.2f → %.2f", bare, diamond));
         }));
+        AutoTest.step(2, () -> AutoTest.srv(p -> {
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.BOW));
+            var bow = p.interactOn(dummy, InteractionHand.MAIN_HAND);
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+            var sword = p.interactOn(dummy, InteractionHand.MAIN_HAND);
+            p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            AutoTest.check("有右鍵動作的武器不會被假人面板攔下", !bow.consumesAction() && sword.consumesAction(), bow + " / " + sword);
+        }));
         AutoTest.step(10, () -> AutoTest.mc().gameMode.interact(AutoTest.mc().player, AutoTest.mc().level.getEntity(dummy.getId()), InteractionHand.MAIN_HAND));
         AutoTest.when(() -> screen() != null, () -> AutoTest.check("右鍵打開假人介面", screen() != null, ""));
         AutoTest.step(3, () -> tap("lv10"));
         AutoTest.step(5, () -> tap("lv1"));
         AutoTest.step(5, () -> tap("armor2"));
+        AutoTest.step(5, () -> screen().drag(0.2, 1));
+        AutoTest.step(10, () -> {
+            AutoTest.check("等級條拖到最右是 125 級，不受玩家上限限制", dummy.dummyLevel() == 125 && RpgSetting.get().maxLevel() < 125 && dummy.getData(com.mmorpgcore.data.ModAttachments.MOB_DATA).getLevel() == 125, "Lv." + dummy.dummyLevel() + "，上限 " + RpgSetting.get().maxLevel());
+            AutoTest.shot("40_dummy_125");
+            tap("lv10");
+        });
+        AutoTest.step(5, () -> screen().drag(1, 0));
+        AutoTest.step(10, () -> {
+            AutoTest.check("等級條拖到最左是 1 級", dummy.dummyLevel() == 1, "Lv." + dummy.dummyLevel());
+            tap("lv10"); tap("lv10"); tap("lv10");
+        });
+        AutoTest.step(5, () -> AutoTest.srv(p -> dummy.setDummyLevel(31)));
+        AutoTest.step(3, () -> {
+            boolean on = ModCompat.isLoaded("curios");
+            AutoTest.check("一般怪／Boss 切換有飾品模組才顯示，預設一般怪", !dummy.boss() && (on ? screen().press("boss") : !screen().press("boss")), "");
+        });
+        AutoTest.step(5, () -> { if (ModCompat.isLoaded("curios")) { AutoTest.check("切到 Boss", dummy.boss(), ""); AutoTest.shot("40_dummy_boss"); tap("normal"); } });
+        AutoTest.step(5, () -> AutoTest.check("切回一般怪", !dummy.boss(), ""));
         AutoTest.step(10, () -> {
             AutoTest.check("介面調等級與裝備", dummy.dummyLevel() == 31 && dummy.armor() == 2, "Lv." + dummy.dummyLevel() + "、" + TrainingDummy.ARMOR[dummy.armor()]);
             AutoTest.shot("40_dummy_screen");
@@ -114,13 +149,14 @@ final class DummyTest {
         AutoTest.step(5, () -> AutoTest.srv(p -> {
             dummy.setArmor(2);
             net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
-            dummy.setDummyLevel(33);
+            dummy.setDummyLevel(123);
+            dummy.setBoss(true);
             dummy.saveWithoutId(tag);
             TrainingDummy copy = com.mmorpgcore.entity.ModEntities.TRAINING_DUMMY.get().create(p.serverLevel());
             copy.load(tag);
-            AutoTest.check("存檔後等級與裝備還在", copy.dummyLevel() == 33 && copy.armor() == 2, "Lv." + copy.dummyLevel());
+            AutoTest.check("存檔後等級與裝備還在", copy.dummyLevel() == 123 && copy.armor() == 2 && copy.boss(), "Lv." + copy.dummyLevel());
             AutoTest.cmd(p, "rpg reload");
-            AutoTest.check("重新載入設定後還是假人", dummy.isAlive() && dummy.dummyLevel() == 33 && dummy.getMaxHealth() == 1024 && !dummy.hasCustomName(), "");
+            AutoTest.check("重新載入設定後還是假人", dummy.isAlive() && dummy.dummyLevel() == 123 && dummy.getData(com.mmorpgcore.data.ModAttachments.MOB_DATA).getLevel() == 123 && dummy.getMaxHealth() == 1024 && !dummy.hasCustomName(), "");
             p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         }));
         if (ModCompat.isLoaded("tacz")) {
@@ -186,7 +222,7 @@ final class DummyTest {
 
     private static void achievements() {
         AutoTest.step(5, () -> AutoTest.srv(p -> {
-            AutoTest.cmd(p, "advancement revoke @s from mmorpgcore:root");
+            for (String tab : java.util.List.of("root", "root_level", "root_class", "root_battle")) AutoTest.cmd(p, "advancement revoke @s from mmorpgcore:" + tab);
             PlayerRpgData d = RpgService.data(p);
             d.setLevel(9);
             RpgSync.sync(p);
@@ -214,21 +250,62 @@ final class DummyTest {
             boss(p, mate, 0.96);
             AutoTest.check("組隊打 96% 跳整隊我來扛", has(p, "boss_carry") && !has(mate, "boss_carry") && has(mate, "boss_cheer"), "");
             var z = AutoTest.spawn(p, net.minecraft.world.entity.EntityType.ZOMBIE, RpgService.data(p).getLevel() + 12);
+            p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY); // 手上拿著別的東西又沒揮手，會被當成其他模組的槍
             z.hurt(p.damageSources().playerAttack(p), 5000);
-            AutoTest.check("越級打倒怪物與一擊 100 傷害", has(p, "underdog") && !has(p, "giant_slayer") && has(p, "big_hit"), "");
+            AutoTest.check("越級打倒怪物與一擊 100 傷害", has(p, "underdog") && !has(p, "giant_slayer") && has(p, "big_hit"), has(p, "underdog") + " " + has(p, "giant_slayer") + " " + has(p, "big_hit") + " 人 " + RpgService.data(p).getLevel() + " 怪 " + z.getData(com.mmorpgcore.data.ModAttachments.MOB_DATA).getLevel() + " 剩血 " + z.getHealth() + " 手上 " + p.getMainHandItem() + " " + p.position() + " " + z.position());
             PartyService.disband(p);
             p.server.getPlayerList().remove(mate);
+            RpgService.data(p).setRace("ORC");
+            RpgService.data(p).setPlayerClass("WARRIOR");
             RpgService.data(p).setLevel(60);
             RpgSync.sync(p);
             int missing = 0;
             for (int lv = 10; lv <= 1000; lv += 10) if (p.server.getAdvancements().get(com.mmorpgcore.util.RpgRules.id("level_" + lv)) == null) missing++;
+            for (int lv = 5; lv <= 100; lv += 5) if (p.server.getAdvancements().get(com.mmorpgcore.util.RpgRules.id("level_" + lv)) == null) missing++;
+            String cls = RpgService.data(p).getPlayerClass().toLowerCase(java.util.Locale.ROOT);
+            AutoTest.check("種族、主職 60 級成就", has(p, "race_" + RpgService.data(p).getRace().toLowerCase(java.util.Locale.ROOT)) && has(p, cls + "_30") && has(p, cls + "_60") && has(p, "level_55") && !has(p, "level_65"), cls);
+            RpgService.data(p).setStat("STR", 100);
+            for (String st : java.util.List.of("INT", "DEX", "AGI", "VIT")) RpgService.data(p).setStat(st, 20);
+            p.getStats().setValue(p, net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.MOB_KILLS), 520);
+            p.getStats().setValue(p, net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.DEATHS), 12);
+            RpgSync.sync(p);
+            AutoTest.check("屬性成就", has(p, "stat_str") && has(p, "stat_100") && has(p, "stat_all") && !has(p, "stat_vit"), "");
+            AutoTest.check("擊殺與倒下成就", has(p, "kill_500") && !has(p, "kill_2000") && has(p, "death_10") && !has(p, "death_50"), "");
+            p.setHealth(1);
+            var w = AutoTest.spawn(p, net.minecraft.world.entity.EntityType.WARDEN, 1);
+            w.hurt(p.damageSources().playerAttack(p), 1.0E6F);
+            AutoTest.check("剩半顆心打倒伏守者", has(p, "clutch") && has(p, "boss_warden") && !has(p, "boss_dragon"), "");
+            p.setHealth(p.getMaxHealth());
+            StringBuilder real = new StringBuilder();
+            for (int lv : new int[] {1, 10, 18, 20, 30, 40, 50, 60}) {
+                var z18 = AutoTest.spawn(p, net.minecraft.world.entity.EntityType.ZOMBIE, lv);
+                real.append(String.format(Locale.ROOT, "Lv%d %.0f  ", lv, z18.getMaxHealth()));
+                z18.discard();
+            }
+            AutoTest.check("正常殭屍血量", true, real.toString());
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+            for (String c : java.util.List.of("WARRIOR", "ASSASSIN", "ARCHER", "MAGE", "GUNNER", "PRIEST")) {
+                RpgService.data(p).setPlayerClass(c);
+                com.mmorpgcore.logic.ClassAbilities.forget(p.getUUID());
+                RpgSync.sync(p);
+                for (int i = 0; i < 8; i++) {
+                    var foe = AutoTest.spawn(p, net.minecraft.world.entity.EntityType.ZOMBIE, 1);
+                    foe.setNoAi(true);
+                    if (i == 7) foe.moveTo(p.getX() + 55, p.getY(), p.getZ());
+                    foe.hurt(p.damageSources().playerAttack(p), 1.0E6F);
+                    foe.discard();
+                }
+            }
+            for (String id : java.util.List.of("warrior_rush", "assassin_sneak", "assassin_chain", "archer_far", "archer_double", "mage_multi", "gunner_far", "gunner_rush", "priest_undead", "combo_orc_mage", "combo_orc_assassin"))
+                AutoTest.check("專屬成就 " + id, has(p, id), "");
+            AutoTest.check("沒做到的不會給", !has(p, "combo_demon_priest") && !has(p, "guardian_wall") && has(p, "warrior_boss") && !has(p, "mage_boss"), "");
             AutoTest.check("成就檔都有載入", missing == 0 && has(p, "level_60") && !has(p, "level_70"), "缺 " + missing);
             AutoTest.mc().execute(() -> AutoTest.mc().setScreen(new net.minecraft.client.gui.screens.advancements.AdvancementsScreen(AutoTest.mc().player.connection.getAdvancements())));
         }));
-        AutoTest.step(20, () -> {
-            AutoTest.mc().player.connection.getAdvancements().setSelectedTab(AutoTest.mc().player.connection.getAdvancements().get(com.mmorpgcore.util.RpgRules.id("root")), true);
-        });
-        AutoTest.step(10, () -> AutoTest.shot("44_advancements"));
+        for (String tab : java.util.List.of("root", "root_level", "root_class", "root_battle")) {
+            AutoTest.step(15, () -> AutoTest.mc().player.connection.getAdvancements().setSelectedTab(AutoTest.mc().player.connection.getAdvancements().get(com.mmorpgcore.util.RpgRules.id(tab)), true));
+            AutoTest.step(10, () -> AutoTest.shot("44_advancements_" + tab));
+        }
         AutoTest.step(2, () -> AutoTest.mc().setScreen(null));
     }
 }

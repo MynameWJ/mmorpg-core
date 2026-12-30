@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:job_max",
+  "display": {
+    "icon": {
+      "id": "minecraft:diamond_pickaxe"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.job_miner.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.job_miner.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

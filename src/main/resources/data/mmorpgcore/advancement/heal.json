@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:party",
+  "display": {
+    "icon": {
+      "id": "minecraft:glistering_melon_slice"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.heal.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.heal.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

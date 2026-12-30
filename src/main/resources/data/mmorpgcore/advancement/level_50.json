@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:level_40",
+  "parent": "mmorpgcore:level_45",
   "display": {
     "icon": {
       "id": "minecraft:diamond_sword"

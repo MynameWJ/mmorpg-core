@@ -20,11 +20,21 @@ import net.minecraft.world.entity.MobCategory;
 public final class RpgMobSetting {
     public record MobStat(String id, double weight, List<Effect> effects) {}
 
+    public static final int LATE_LEVEL = 60;
+    public static final List<String> DEFAULT_TRINKETS = List.of("enigmaticlegacyplus", "enigmaticlegacy");
+    static final List<String> DEFAULT_PAIN = List.of("enigmaticlegacyplus:cursed_ring", "enigmaticlegacy:cursed_ring");
+
     public enum Tier { NORMAL, ELITE, BOSS }
 
     /** 分級數值：strength = 強度比例；growth = 隨等級成長的速度；maxHit = 單次傷害上限 (玩家最大血量的比例)。 */
     public record TierDef(double strength, double healthGrowth, double damageGrowth, double damageCurve,
-                          double maxHit, double xp, double healthReference, double damageReference) {
+                          double maxHit, double xp, double healthReference, double damageReference,
+                          double lateHealth, double lateDamage) {
+        /** 60 級以後另外加的血量與傷害倍率。60 級以下固定 1，不影響原本的平衡。 */
+        public double lateHealthAt(int level) { return late(lateHealth, level); }
+        public double lateDamageAt(int level) { return late(lateDamage, level); }
+        private static double late(double perLevel, int level) { return Math.max(0.1, 1.0 + Math.max(0, level - LATE_LEVEL) * perLevel); }
+
         /** 該等級的傷害成長倍率。curve > 0 時前期較慢、後期較快 (以 60 級為基準)。 */
         public double damageGrowthAt(int level) {
             return damageCurve == 0.0 ? damageGrowth : damageGrowth * Math.pow(Math.max(0, level - 1) / 59.0, damageCurve);
@@ -75,11 +85,20 @@ public final class RpgMobSetting {
     private final Map<String, Boolean> enabledMobs = new HashMap<>();
 
     private double playerStrength = 0.8;
-    private double suppression = 0.015;
+    private double suppression = 0.0165;
     private double suppressionMax = 0.9;
     private double bodyVariance = 0.05;
     private double excessGrowth, weakBoost, crowd, crowdMax, burst, burstMax, burstFree, burstWindow, relief, reliefMax, gearSoft, gearRate, playerGearSoft, playerGearRate, standardHealth, standardHealthPerLevel;
     private double minHits = 3.0;
+    private double fixedDamageShare = 0.5;
+    /** 寫死數值的附帶傷害 (反傷、其他模組的持續傷害) 跟著怪物血量成長幾成。 */
+    public double fixedDamageShare() { return fixedDamageShare; }
+    private List<String> trinketMods = List.of();
+    /** 用這些模組的道具的人，減傷、加傷、反傷照作者寫的生效。其他人的公式完全不受影響。 */
+    public List<String> trinketMods() { return trinketMods; }
+    private List<String> fullPainItems = List.of();
+    /** 戴著這些飾品的玩家，其他模組加的受傷倍數不會被單下上限吃掉。 */
+    public List<String> fullPainItems() { return fullPainItems; }
     private final Map<Tier, TierDef> tiers = new EnumMap<>(Tier.class);
     private final Map<String, Tier> tierOf = new HashMap<>();
 
@@ -125,7 +144,7 @@ public final class RpgMobSetting {
         }
 
         s.playerStrength = Math.max(0.05, f.getDouble("difficulty", "player", 0.8));
-        s.suppression = Math.max(0.0, f.getDouble("difficulty", "suppression_per_level", 0.015));
+        s.suppression = Math.max(0.0, f.getDouble("difficulty", "suppression_per_level", 0.0165));
         s.suppressionMax = Math.max(0.0, Math.min(0.99, f.getDouble("difficulty", "suppression_max_reduction", 0.9)));
         s.bodyVariance = Math.max(0.0, Math.min(0.5, f.getDouble("difficulty", "body_variance", 0.05)));
         s.minHits = Math.max(0.0, f.getDouble("difficulty", "min_hits", 5.0));
@@ -145,6 +164,9 @@ public final class RpgMobSetting {
         s.standardHealthPerLevel = Math.max(0.0, f.getDouble("difficulty", "standard_health_per_level", 0.475));
         s.playerGearSoft = clamp01(f.getDouble("difficulty", "player_gear_soft", 0.45));
         s.playerGearRate = clamp01(f.getDouble("difficulty", "player_gear_rate", 0.6));
+        s.fixedDamageShare = clamp01(f.getDouble("difficulty", "fixed_damage_share", 0.5));
+        s.trinketMods = List.copyOf(f.getStringList("difficulty", "trinket_mods", DEFAULT_TRINKETS));
+        s.fullPainItems = List.copyOf(f.getStringList("difficulty", "full_pain_items", DEFAULT_PAIN));
         // Apothic Attributes 會改寫護甲公式，所以兩種情況各有一組傷害成長
         boolean apothic = ModCompat.isLoaded(ModCompat.APOTHIC_ATTRIBUTES);
         for (Tier t : Tier.values()) {
@@ -159,7 +181,9 @@ public final class RpgMobSetting {
                     Math.max(0.0, f.getDouble(sec, "max_hit", 0.0)),
                     Math.max(0.0, f.getDouble(sec, "xp", 1.0)),
                     Math.max(0.0, f.getDouble(sec, "health_reference", 0.0)),
-                    Math.max(0.0, f.getDouble(sec, "damage_reference", 0.0))));
+                    Math.max(0.0, f.getDouble(sec, "damage_reference", 0.0)),
+                    f.getDouble(sec, "late_health", t == Tier.BOSS ? 0.002 : t == Tier.ELITE ? -0.0033 : -0.0035),
+                    f.getDouble(sec, "late_damage", t == Tier.BOSS ? 0.0005 : t == Tier.ELITE ? 0.003 : -0.006)));
             for (String id : f.getStringList("tier_list", low, List.of())) {
                 s.tierOf.put(id.trim().toLowerCase(Locale.ROOT), t);
             }

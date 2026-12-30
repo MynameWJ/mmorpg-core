@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:race_elf",
+  "display": {
+    "icon": {
+      "id": "minecraft:arrow"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.combo_elf_archer.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.combo_elf_archer.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

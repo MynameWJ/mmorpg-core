@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:boss",
+  "display": {
+    "icon": {
+      "id": "minecraft:prismarine_shard"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.boss_elder.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.boss_elder.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

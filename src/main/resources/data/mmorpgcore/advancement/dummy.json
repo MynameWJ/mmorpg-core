@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:root",
+  "parent": "mmorpgcore:root_battle",
   "display": {
     "icon": {
       "id": "mmorpgcore:training_dummy"
@@ -12,7 +12,7 @@
     },
     "frame": "task",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

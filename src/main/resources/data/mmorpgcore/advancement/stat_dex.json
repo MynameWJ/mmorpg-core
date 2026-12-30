@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:stat_50",
+  "display": {
+    "icon": {
+      "id": "minecraft:bow"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.stat_dex.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.stat_dex.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

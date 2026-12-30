@@ -96,6 +96,9 @@ public final class TicketSources {
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) { applyRecipes(event.getPlayerList().getServer(), false); }
 
+    /** 目前生效的合成表設定。 */
+    private static List<String> applied = List.of();
+
     /** 依設定加入或移除合成表。send = true 時，有變動就立刻通知所有玩家。 */
     public static void applyRecipes(MinecraftServer server, boolean send) {
         var manager = server.getRecipeManager();
@@ -110,6 +113,10 @@ public final class TicketSources {
             if (t.craft()) recipe(t).ifPresent(mine::add);
         }
         if (mine.isEmpty() && old.isEmpty()) return;
+        // 合成表沒變就不重送：每送一次，玩家的 JEI 都要重新載入，模組多時會卡好幾秒
+        List<String> now = RpgSetting.get().tickets().stream().filter(RpgSetting.TicketDef::craft).map(t -> t.id() + t.recipe() + t.count()).toList();
+        if (send && now.equals(applied) && mine.size() == old.size()) return;
+        applied = now;
         all.addAll(mine);
         manager.replaceRecipes(all);
         clearFastSuiteCache(manager);

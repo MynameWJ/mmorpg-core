@@ -1,14 +1,11 @@
 {
-  "parent": "mmorpgcore:level_70",
+  "parent": "mmorpgcore:level_75",
   "display": {
     "icon": {
-      "id": "minecraft:nether_star"
+      "id": "minecraft:end_crystal"
     },
     "title": {
-      "translate": "advancements.mmorpgcore.level.title",
-      "with": [
-        "80"
-      ]
+      "translate": "advancements.mmorpgcore.level_80.title"
     },
     "description": {
       "translate": "advancements.mmorpgcore.level.description",
@@ -16,9 +13,9 @@
         "80"
       ]
     },
-    "frame": "task",
+    "frame": "challenge",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

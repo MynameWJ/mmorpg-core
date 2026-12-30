@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.nio.file.StandardCopyOption;
 import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
@@ -16,7 +17,7 @@ public final class ConfigManager {
     public static final String DIR_NAME = "mmorpg";
 
     /** 平衡數值的版本；提高後，舊設定檔會自動備份並換成新數值。 */
-    public static final int BALANCE_VERSION = 5;
+    public static final int BALANCE_VERSION = 12;
 
     private static volatile RpgMobSetting mob;
     private static volatile String settingText = "";
@@ -91,8 +92,21 @@ public final class ConfigManager {
         LOGGER.warn("[MMORPG Core] {} 已升級，舊檔備份在 {}", path.getFileName(), backup);
         file.put("general", "balance_version", String.valueOf(BALANCE_VERSION));
         boolean mob = path.getFileName().toString().startsWith("mob_");
-        if (mob) replace(file, "general", "max_level", 60, "0"); // 2.0：怪物上限改成跟著玩家
-        else upgradeClasses(file);
+        if (mob) {
+            replace(file, "general", "max_level", 60, "0"); // 2.0：怪物上限改成跟著玩家
+            replace(file, "difficulty", "suppression_per_level", 0.015, "0.0165"); // 2.0.6：沒改過才換
+        }
+        else {
+            for (String sec : List.copyOf(file.sections())) // 2.0.7：20 級後升級需求提高，沒改過才換
+                if (file.getString(sec, "xp_formula", "").trim().equals("100 + level * 50 + level ^ 2 * 2")) file.remove(sec, "xp_formula");
+            if (version < 5) upgradeClasses(file);
+            if (version < 6) upgradeRaces(file);
+            upgradeGuardian(file);
+            upgradeChef(file);
+            upgradeEarly(file);
+            replace(file, "gear", "late_boost_free", 1.5, "1.25"); // 2.0.12：沒改過才換
+            file.remove("gear", "late_boost_boss_only"); // 2.0.14：改成一般怪自己的倍數 late_boost_free_mob
+        }
         if (version >= 4) return file;
         if (mob) replace(file, "difficulty", "standard_health_per_level", 0.375, "0.475");
         else if (file.getStringList("level_bonus", "effects", List.of()).equals(List.of("minecraft:generic.max_health, 0.15, ADD_VALUE, 30"))) {
@@ -121,6 +135,58 @@ public final class ConfigManager {
         for (String old : List.of("exp_craft_life", "bonus_per_level_craft_life")) file.remove("proficiency", old);
         List<String> ids = file.getStringList("stat_points", "stat_ids", List.of());
         if (ids.equals(List.of("STR", "INT", "AGI", "VIT"))) file.remove("stat_points", "stat_ids"); // 沒改過就用新的順序
+    }
+
+    /** 2.0.1：種族改版、守護者扛更多。只換掉沒改過的項目。 */
+    private static void upgradeRaces(ConfigFile file) {
+        Map<String, List<String>> old = Map.of(
+                "race.HUMAN", List.of("mmorpgcore:xp_bonus, 0.10", "minecraft:generic.max_health, 2.0, ADD_VALUE", "mmorpgcore:melee_damage, 0.05", "mmorpgcore:ranged_damage, 0.05", "mmorpgcore:magic_damage, 0.05"),
+                "race.ELF", List.of("minecraft:generic.movement_speed, 0.10, ADD_MULTIPLIED_BASE", "minecraft:generic.max_health, -2.0, ADD_VALUE", "irons_spellbooks:mana_regen, 0.20, ADD_MULTIPLIED_BASE",
+                        "ars_nouveau:ars_nouveau.perk.mana_regen, 0.20, ADD_MULTIPLIED_BASE", "mmorpgcore:ranged_damage, 0.10", "mmorpgcore:magic_damage, 0.10"),
+                "race.DWARF", List.of("minecraft:player.block_break_speed, 0.25, ADD_MULTIPLIED_BASE", "minecraft:generic.armor, 2.0, ADD_VALUE", "minecraft:generic.knockback_resistance, 0.3, ADD_VALUE",
+                        "minecraft:generic.movement_speed, -0.05, ADD_MULTIPLIED_BASE"),
+                "race.DEMON", List.of("apothic_attributes:life_steal, 0.02, ADD_VALUE", "mmorpgcore:life_steal, 0.02", "mmorpgcore:night_damage, 0.12"));
+        old.forEach((sec, effects) -> { if (file.getStringList(sec, "effects", List.of()).equals(effects)) file.remove(sec, "effects"); });
+        if (file.getStringList("class.GUARDIAN", "lv_30", List.of()).equals(List.of("mmorpgcore:guard_share, 0.20"))) file.remove("class.GUARDIAN", "lv_30");
+        if (file.getStringList("class.GUARDIAN", "lv_60", List.of()).equals(List.of("mmorpgcore:guard_share, 0.30"))) file.remove("class.GUARDIAN", "lv_60");
+        replace(file, "ability", "guard_hit_cap", 0.1, "0.2");
+        replace(file, "ability", "guard_second_cap", 0.2, "0.4");
+    }
+
+    /** 2.0.2：守護者 1 級就能幫扛，距離跟著等級變大；法師高等小降、神槍手高等小升。只換掉沒改過的等級。 */
+    private static void upgradeGuardian(ConfigFile file) {
+        Map<String, List<String>> old = Map.of("lv_1", List.of("mmorpgcore:final_reduction, 0.12"), "lv_15", List.of("mmorpgcore:shield_reflect, 0.20"), "lv_30", List.of("mmorpgcore:guard_share, 0.25"), "lv_60", List.of("mmorpgcore:guard_share, 0.40"));
+        old.forEach((key, effects) -> { if (file.getStringList("class.GUARDIAN", key, List.of()).equals(effects)) file.remove("class.GUARDIAN", key); });
+        for (String[] o : new String[][] {{"WARRIOR", "lv_1", "mmorpgcore:class_melee, 0.10"}, {"WARRIOR", "lv_15", "minecraft:generic.armor, 2.0, ADD_VALUE"}, {"WARRIOR", "lv_30", "mmorpgcore:combo, 0.10"}, {"WARRIOR", "lv_45", "mmorpgcore:kill_heal, 0.05"},
+                {"WARRIOR", "lv_60", "mmorpgcore:combo, 0.15"}, {"ASSASSIN", "lv_1", "mmorpgcore:sneak_attack, 0.25"}, {"ASSASSIN", "lv_30", "mmorpgcore:sneak_reset, 3"}}) {
+            if (file.getStringList("class." + o[0], o[1], List.of()).equals(List.of(o[2]))) file.remove("class." + o[0], o[1]);
+        }
+        if (file.getStringList("class.GUARDIAN", "lv_45", List.of()).equals(List.of("minecraft:generic.max_health, 4.0, ADD_VALUE", "mmorpgcore:final_reduction, 0.20"))) file.remove("class.GUARDIAN", "lv_45");
+        for (String[] o : new String[][] {{"MAGE", "lv_60", "class_magic, 0.20"}, {"MAGE", "lv_100", "class_magic, 0.25"}, {"GUNNER", "lv_60", "class_gun, 0.35"}, {"GUNNER", "lv_100", "class_gun, 0.40"}}) {
+            if (file.getStringList("class." + o[0], o[1], List.of()).equals(List.of("mmorpgcore:" + o[2]))) file.remove("class." + o[0], o[1]);
+        }
+    }
+
+    /** 2.0.3：廚師的回血與血量上限大幅降低，只換沒改過的等級。 */
+    private static void upgradeChef(ConfigFile file) {
+        Map<String, List<String>> old = Map.of("lv_10", List.of("mmorpgcore:dish_heal, 0.15"), "lv_20", List.of("mmorpgcore:dish_health, 0.10", "mmorpgcore:dish_minutes, 3"),
+                "lv_40", List.of("mmorpgcore:dish_heal, 0.20", "mmorpgcore:dish_minutes, 6"), "lv_50", List.of("mmorpgcore:dish_heal, 0.25", "mmorpgcore:dish_health, 0.15", "mmorpgcore:dish_save, 0.30"));
+        // 守護者、牧師的整體傷害各再少 5%，只換沒改過的
+        for (String[] o : new String[][] {{"GUARDIAN", "-0.15", "-0.20"}, {"PRIEST", "-0.20", "-0.25"}}) {
+            String raw = file.getRaw("class." + o[0], "effects"), was = "\"mmorpgcore:damage_dealt, " + o[1] + "\"";
+            if (raw != null && raw.contains(was)) file.put("class." + o[0], "effects", raw.replace(was, "\"mmorpgcore:damage_dealt, " + o[2] + "\""));
+        }
+        old.forEach((key, effects) -> { if (file.getStringList("job.CHEF", key, List.of()).equals(effects)) file.remove("job.CHEF", key); });
+    }
+
+    /** 2.0.6：刺客前期減傷、法師前期回魔。只換沒改過的等級。 */
+    private static void upgradeEarly(ConfigFile file) {
+        for (String[] o : new String[][] {{"ASSASSIN", "lv_1", "mmorpgcore:sneak_attack, 0.25; mmorpgcore:class_melee, 0.20; mmorpgcore:heavy_guard, 0.30"},
+                {"ASSASSIN", "lv_15", "minecraft:generic.movement_speed, 0.05, ADD_MULTIPLIED_BASE"}, {"ASSASSIN", "lv_30", "mmorpgcore:sneak_reset, 3; mmorpgcore:class_melee, 0.30"},
+                {"MAGE", "lv_1", "mmorpgcore:class_magic, 0.10"},
+                {"MAGE", "lv_15", "irons_spellbooks:max_mana, 50.0, ADD_VALUE; ars_nouveau:ars_nouveau.perk.max_mana, 50.0, ADD_VALUE"}}) {
+            if (file.getStringList("class." + o[0], o[1], List.of()).equals(List.of(o[2].split("; ")))) file.remove("class." + o[0], o[1]);
+        }
     }
 
     private static void replace(ConfigFile file, String section, String key, double from, String to) {

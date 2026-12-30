@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:warrior_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:iron_axe"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.warrior_60.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.warrior_60.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

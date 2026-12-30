@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:guardian_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:cactus"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.guardian_reflect.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.guardian_reflect.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -36,13 +36,19 @@ public final class PartyEventHandlers {
     @SubscribeEvent
     public static void onStop(ServerStoppedEvent event) { BossBoard.clear(); }
 
-    /** 按 Tab 的玩家列表前面加上等級。 */
+    /** 按 Tab 的玩家列表前面加上等級與主職，職業顏色和 O 面板相同。 */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onTabName(PlayerEvent.TabListNameFormat event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !com.mmorpgcore.config.RpgSetting.get().tabLevel()) return;
         var name = event.getDisplayName() != null ? event.getDisplayName()
                 : net.minecraft.world.scores.PlayerTeam.formatNameForTeam(p.getTeam(), p.getName());
-        event.setDisplayName(net.minecraft.network.chat.Component.literal("§6Lv." + RpgService.data(p).getLevel() + "§r ").append(name));
+        var data = RpgService.data(p);
+        var text = net.minecraft.network.chat.Component.literal("§6Lv." + data.getLevel() + "§r ");
+        String cls = data.getPlayerClass();
+        if (!com.mmorpgcore.util.RpgRules.NONE.equals(cls)) {
+            text.append(net.minecraft.network.chat.Component.literal(com.mmorpgcore.config.RpgSetting.get().className(cls) + " ").withColor(com.mmorpgcore.util.RpgRules.classColor(cls)));
+        }
+        event.setDisplayName(text.append(name));
     }
 
     /** 友傷關閉時隊友 (和他的女僕、寵物) 打不到彼此：近戰、箭、子彈、法術、爆炸都算。 */

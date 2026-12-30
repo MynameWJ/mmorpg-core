@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:priest_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:candle"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.priest_undead.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.priest_undead.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

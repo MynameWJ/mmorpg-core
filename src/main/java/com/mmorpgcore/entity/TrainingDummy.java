@@ -1,7 +1,6 @@
 package com.mmorpgcore.entity;
 
 import com.mmorpgcore.client.DummyScreen;
-import com.mmorpgcore.config.ConfigManager;
 import com.mmorpgcore.data.MobLevelData;
 import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.item.ModItems;
@@ -38,7 +37,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 /** 訓練假人：不會動也不會死，等級與裝備可以調。算傷害的方式和一般怪相同，但不給經驗、熟練度，也不算進隊伍傷害。 */
-public final class TrainingDummy extends Mob {
+public final class TrainingDummy extends net.minecraft.world.entity.monster.Monster { // 有些飾品只對怪物有效，不算怪物的話打起來跟真的怪不一樣
     public static final String[] ARMOR = {"無", "皮革", "鐵", "鑽石", "獄髓"};
     private static final Item[][] SETS = {{Items.AIR, Items.AIR, Items.AIR, Items.AIR},
             {Items.LEATHER_HELMET, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.LEATHER_BOOTS},
@@ -46,11 +45,15 @@ public final class TrainingDummy extends Mob {
             {Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS},
             {Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS}};
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    /** 可以調的等級，跟玩家與怪物的等級上限無關。 */
+    public static final int MIN_LEVEL = 1, MAX_LEVEL = 125;
     /** 停手這麼久 (tick) 就當成新的一輪。 */
     private static final int BREAK = 100;
 
     private static final EntityDataAccessor<Integer> LEVEL = SynchedEntityData.defineId(TrainingDummy.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> INFO = SynchedEntityData.defineId(TrainingDummy.class, EntityDataSerializers.STRING);
+
+    private static final EntityDataAccessor<Boolean> BOSS = SynchedEntityData.defineId(TrainingDummy.class, EntityDataSerializers.BOOLEAN);
 
     /** 一個人的一輪攻擊。 */
     private static final class Run {
@@ -78,6 +81,7 @@ public final class TrainingDummy extends Mob {
         super.defineSynchedData(b);
         b.define(LEVEL, 1);
         b.define(INFO, "");
+        b.define(BOSS, false);
     }
 
     // ------------------------------------------------------------------ 等級與裝備
@@ -85,11 +89,18 @@ public final class TrainingDummy extends Mob {
     public String info() { return entityData.get(INFO); }
 
     public void setDummyLevel(int level) {
-        int lv = Mth.clamp(level, ConfigManager.mob().minLevel(), ConfigManager.mob().maxLevel());
+        int lv = Mth.clamp(level, MIN_LEVEL, MAX_LEVEL);
         MobLevelData d = getData(ModAttachments.MOB_DATA);
         d.setLevel(lv);
         d.markInitialized();
         entityData.set(LEVEL, lv);
+        reset();
+    }
+
+    /** 當成 Boss：其他模組飾品的傷害照打 Boss 的規則打折。預設是一般怪。 */
+    public boolean boss() { return entityData.get(BOSS); }
+    public void setBoss(boolean boss) {
+        entityData.set(BOSS, boss);
         reset();
     }
 
@@ -122,6 +133,7 @@ public final class TrainingDummy extends Mob {
         switch (p.action()) {
             case DummyPayload.LEVEL -> setDummyLevel(p.value());
             case DummyPayload.ARMOR -> setArmor(p.value());
+            case DummyPayload.BOSS -> setBoss(p.value() != 0);
             case DummyPayload.RESET -> reset();
             case DummyPayload.PICK_UP -> pickUp(player);
             default -> { }
@@ -130,13 +142,23 @@ public final class TrainingDummy extends Mob {
 
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (hand != InteractionHand.MAIN_HAND || hasUse(player.getItemInHand(hand))) return InteractionResult.PASS;
         if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
             if (!level().isClientSide) pickUp(player);
         } else if (level().isClientSide) {
             DummyScreen.open(this); // 只有客戶端會執行到
         }
         return InteractionResult.sidedSuccess(level().isClientSide);
+    }
+
+    private static final Map<Class<?>, Boolean> USE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 手上的東西自己有右鍵動作 (拔刀劍、弓、法杖…)：讓它正常發動，不要被面板攔下來。空手與一般刀劍照樣開面板。 */
+    private static boolean hasUse(ItemStack stack) {
+        return !stack.isEmpty() && USE.computeIfAbsent(stack.getItem().getClass(), c -> {
+            try { return c.getMethod("use", Level.class, Player.class, InteractionHand.class).getDeclaringClass() != Item.class; }
+            catch (NoSuchMethodException | LinkageError e) { return false; }
+        });
     }
 
     // ------------------------------------------------------------------ 傷害統計
@@ -183,7 +205,7 @@ public final class TrainingDummy extends Mob {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) { // /kill、掉進虛空
+        if (source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL) || source.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) { // /kill、掉進虛空。其他模組的真實傷害照樣當作被打
             if (!level().isClientSide) discard();
             return true;
         }
@@ -213,6 +235,9 @@ public final class TrainingDummy extends Mob {
     @Override
     public void die(DamageSource source) { }
 
+    @Override
+    public boolean isPreventingPlayerRest(Player player) { return false; } // 放在床邊照樣能睡
+
     // ------------------------------------------------------------------ 不會動
     @Override
     public void knockback(double strength, double x, double z) { }
@@ -233,13 +258,20 @@ public final class TrainingDummy extends Mob {
     @Override
     public ItemStack getPickResult() { return new ItemStack(ModItems.TRAINING_DUMMY.get()); }
     @Override
-    public Component getDisplayName() { return Component.literal("§7[§eLv." + dummyLevel() + "§7] §f").append(super.getDisplayName()); }
+    public Component getDisplayName() { return Component.literal("§7[§eLv." + dummyLevel() + (boss() ? " §cBoss" : "") + "§7] §f").append(super.getDisplayName()); }
     @Override
     public boolean shouldShowName() { return true; }
 
     @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("DummyBoss", boss());
+    }
+
+    @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        entityData.set(BOSS, tag.getBoolean("DummyBoss"));
         if (hasData(ModAttachments.MOB_DATA)) entityData.set(LEVEL, getData(ModAttachments.MOB_DATA).getLevel());
     }
 

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:hit_250",
+  "display": {
+    "icon": {
+      "id": "minecraft:tnt"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.hit_500.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.hit_500.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

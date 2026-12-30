@@ -106,6 +106,8 @@ public final class RpgService {
      * 模組有增減 → 沒開放的主職免費重選，用不到的智力退還。
      */
     public static void migrate(ServerPlayer player) {
+        var health = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        if (health != null) health.removeModifier(RpgRules.id("dish_health")); // 2.0.2 的料理血量加成已取消，玩家檔裡可能還留著
         RpgSetting s = RpgSetting.get();
         PlayerRpgData d = data(player);
         if (d.getVersion() < PlayerRpgData.VERSION) {

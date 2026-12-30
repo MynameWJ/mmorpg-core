@@ -32,6 +32,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.mmorpgcore.data.MobLevelData;
 import com.mmorpgcore.data.ModAttachments;
 import com.mmorpgcore.data.PlayerRpgData;
+import com.mmorpgcore.logic.ClassAbilities;
 import com.mmorpgcore.logic.RpgService;
 import com.mmorpgcore.network.SelectIdentityPayload;
 import com.mmorpgcore.util.AttributeUpdater;
@@ -89,7 +90,7 @@ public final class AutoTest {
     private static final boolean ON = Boolean.getBoolean("mmorpgcore.autotest");
     private static final List<Step> STEPS = new ArrayList<>();
     private static final List<String> OUT = new ArrayList<>();
-    private static int phase, at, ticks, idle, drawStart, drawUsed;
+    private static int placed, phase, at, ticks, idle, drawStart, drawUsed;
 
     static Minecraft mc() { return Minecraft.getInstance(); }
 
@@ -97,6 +98,7 @@ public final class AutoTest {
     public static void tick(ClientTickEvent.Post event) {
         if (!ON) return;
         Minecraft mc = mc();
+        if (SimShow.PANE >= 0 && ++placed == 5) org.lwjgl.glfw.GLFW.glfwSetWindowPos(mc.getWindow().getWindow(), 4 + SimShow.PANE % 2 * 950, 32 + SimShow.PANE / 2 * 510); // 四個視窗排成田字
         if (phase == 0) {
             if (mc.getOverlay() != null) return;
             if (!(mc.screen instanceof TitleScreen)) {
@@ -128,6 +130,9 @@ public final class AutoTest {
             switch (SCENARIO) {
                 case "host" -> LanTest.host();
                 case "duo" -> PlayDuo.host();
+                case "show" -> step(5, () -> srv(SimShow::begin));
+                case "tryout" -> TryOut.steps();
+                case "overview" -> { OverviewTest.alone(); step(10, AutoTest::finish); }
                 case "dummy" -> { DummyTest.steps(); step(10, AutoTest::finish); }
                 case "maid" -> MaidFight.steps();
                 case "classes" -> ClassTest.steps();
@@ -207,6 +212,7 @@ public final class AutoTest {
         for (int i = 0; i < n; i++) {
             cow.setHealth(1000);
             cow.invulnerableTime = 0;
+            com.mmorpgcore.logic.BurstLimit.clear(p);
             cow.hurt(p.damageSources().arrow(arrow, p), 10);
             min = Math.min(min, 1000 - cow.getHealth());
         }
@@ -251,6 +257,7 @@ public final class AutoTest {
                 r.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, p.server);
                 r.getRule(GameRules.RULE_DAYLIGHT).set(false, p.server);
                 p.serverLevel().setDayTime(6000);
+                cmd(p, "kill @e[type=minecraft:slime]"); // 關掉生怪之前就出現的，會打到測試中的玩家
             });
             shot("01_hud_new");
             mc().setScreen(new RpgStatusScreen());
@@ -261,12 +268,16 @@ public final class AutoTest {
         });
         step(10, () -> {
             check("伺服器拒絕未開放職業，但種族已選好", !cd().hasIdentity() && "ELF".equals(cd().getRace()) && "NONE".equals(cd().getPlayerClass()), other);
-            press("GUARDIAN");
+            mc().setScreen(new RpgStatusScreen()); // 種族已選好，從主職開始
         });
+        step(6, () -> press("step_2"));
+        step(6, () -> { shot("03_create_browse_job"); press("step_0"); }); // 還沒選主職也能先看副職，再回頭看種族
+        step(6, () -> { shot("03_create_race_locked"); press("step_1"); });
+        step(6, () -> press("GUARDIAN"));
         step(6, () -> { shot("03_create_guardian"); press("PRIEST"); });
         step(6, () -> { shot("03_create_priest"); press(cls); });
         step(6, () -> { shot("03_create_class"); press("confirm"); });
-        when(() -> cls.equals(cd().getPlayerClass()), () -> { check("主職選完還沒完成", !cd().hasIdentity(), ""); press("FISHER"); });
+        step(10, () -> { check("最後確認前不會定下來", "NONE".equals(cd().getPlayerClass()), ""); press("FISHER"); });
         step(6, () -> { shot("03_create_fisher"); press("CHEF"); });
         step(6, () -> { shot("03_create_job"); press("confirm"); });
         when(() -> cd().hasIdentity(), () -> check("創角", cls.equals(cd().getPlayerClass()) && "ELF".equals(cd().getRace()),
@@ -287,6 +298,7 @@ public final class AutoTest {
             RpgSync.sync(p);
         }));
         when(() -> cd().getLevel() == 20, () -> check("等級同步", cd().getLevel() == 20, ""));
+        HudTest.steps();
         step(5, () -> {
             shot("04_stats");
             for (int i = 0; i < 3; i++) press("plus_" + stat);
@@ -300,7 +312,9 @@ public final class AutoTest {
         });
         when(() -> cd().getStatusPoints() == 54, () -> check("確認配點", cd().getStat(stat) == 2 && cd().getStat("VIT") == 1
                 && cd().getStatusPoints() == 54, "剩 " + cd().getStatusPoints()));
-        step(10, () -> { shot("06_stats_applied"); press("tab_PROFS"); });
+        step(10, () -> shot("06_stats_applied"));
+        OverviewTest.steps();
+        step(10, () -> press("tab_PROFS"));
         step(10, () -> { shot("07_profs"); press("tab_CLASS"); });
         step(10, () -> { shot("08_class"); press("tab_JOB"); });
         step(10, () -> { shot("09_job"); press("FARMER"); });
@@ -310,6 +324,23 @@ public final class AutoTest {
         step(6, () -> { press("tab_STATS"); guiScale(4); });
         step(10, () -> { shot("10_small_window"); guiScale(3); mc().setScreen(null); });
         step(20, () -> shot("11_hud"));
+        if (net.neoforged.fml.ModList.get().isLoaded("apothic_attributes")) { // 有裝屬性面板模組：打開面板截圖
+            step(5, () -> {
+                try {
+                    Class<?> g = Class.forName("dev.shadowsoffire.apothic_attributes.client.AttributesGui");
+                    g.getField("wasOpen").setBoolean(null, true);
+                    var h = g.getDeclaredField("hideUnchanged"); h.setAccessible(true); h.setBoolean(null, true);
+                } catch (ReflectiveOperationException e) { check("屬性面板打得開", false, e.toString()); }
+                mc().setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc().player));
+            });
+            for (int n = 0; n < 4; n++) {
+                int k = n;
+                step(8, () -> { shot("50_panel_" + k); if (mc().screen != null) for (var w : mc().screen.children()) if (w.getClass().getName().endsWith("AttributesGui")) w.mouseScrolled(0, 0, 0, -6); });
+            }
+            step(5, () -> mc().setScreen(null));
+        }
+        heartShots();
+        raceSteps();
         step(1, () -> srv(p -> serverChecks(p, magic, apothic, cls, other, stat, otherStat)));
         // 真的按住右鍵拉弓，從伺服器端計時
         step(10, () -> mc().options.keyUse.setDown(true));
@@ -334,6 +365,8 @@ public final class AutoTest {
     }
 
     /** 寫出報告並關閉遊戲。 */
+    static void closeLater() { mc().execute(() -> step(100, () -> mc().stop())); }
+
     static void finish() {
             long fail = OUT.stream().filter(l -> l.startsWith("FAIL")).count();
             OUT.add("合計 " + OUT.size() + " 項，失敗 " + fail);
@@ -423,6 +456,90 @@ public final class AutoTest {
         return mob;
     }
 
+    /** 一下魔法傷害 (取最低，避開暴擊)。 */
+    private static double magicHit(ServerPlayer p, Mob mob, float amount) {
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i < 60; i++) {
+            mob.setHealth(mob.getMaxHealth());
+            mob.invulnerableTime = 0;
+            com.mmorpgcore.logic.BurstLimit.clear(p);
+            mob.hurt(p.damageSources().indirectMagic(p, p), amount);
+            least = Math.min(least, mob.getMaxHealth() - mob.getHealth());
+        }
+        return least;
+    }
+
+    /** 2.0.5 的設定檔升級：沒改過的換成新的，改過的保留。 */
+    private static void upgradeCheck() {
+        Path file = ConfigManager.dir().resolve("setting.toml");
+        try {
+            String text = Files.readString(file);
+            var old = com.mmorpgcore.config.ConfigFile.parse(text);
+            old.put("general", "balance_version", "8");
+            old.put("class.ASSASSIN", "lv_1", "[\"mmorpgcore:sneak_attack, 0.25\", \"mmorpgcore:class_melee, 0.20\", \"mmorpgcore:heavy_guard, 0.30\"]");
+            old.put("class.ASSASSIN", "lv_15", "[\"minecraft:generic.movement_speed, 0.07, ADD_MULTIPLIED_BASE\"]");
+            old.put("class.MAGE", "lv_1", "[\"mmorpgcore:class_magic, 0.10\"]");
+            Files.writeString(file, old.serialize());
+            ConfigManager.loadAll();
+            var now = ConfigManager.view(false);
+            check("2.0.5 設定檔升級", now.getInt("general", "balance_version", 0) == ConfigManager.BALANCE_VERSION && now.getRaw("class.ASSASSIN", "lv_1").contains("final_reduction")
+                    && now.getRaw("class.ASSASSIN", "lv_15").contains("0.07") && now.getRaw("class.MAGE", "lv_1").contains("mana_regen"), now.getRaw("class.MAGE", "lv_1"));
+            Files.writeString(file, text);
+            Path mobs = ConfigManager.dir().resolve("mob_setting.toml");
+            String mobText = Files.readString(mobs);
+            for (String[] v : new String[][] {{"0.015", "0.0165"}, {"0.02", "0.02"}}) {
+                var m = com.mmorpgcore.config.ConfigFile.parse(mobText);
+                m.put("general", "balance_version", "8");
+                m.put("difficulty", "suppression_per_level", v[0]);
+                Files.writeString(mobs, m.serialize());
+                ConfigManager.loadAll();
+                check("等級壓制升級 " + v[0], Math.abs(ConfigManager.mob().suppression(2, 1) - Double.parseDouble(v[1])) < 1e-9, "" + ConfigManager.mob().suppression(2, 1));
+            }
+            Files.writeString(mobs, mobText);
+            for (boolean mine : new boolean[] {false, true}) { // 升級經驗：沒改過才換成新公式
+                var x = com.mmorpgcore.config.ConfigFile.parse(text);
+                x.put("general", "balance_version", "9");
+                x.put("leveling", "xp_formula", mine ? "\"77 + level\"" : "\"100 + level * 50 + level ^ 2 * 2\"");
+                Files.writeString(file, x.serialize());
+                ConfigManager.loadAll();
+                double need = RpgSetting.get().requiredXp("WARRIOR", 59);
+                check("升級經驗公式升級 " + (mine ? "自訂" : "預設"), Math.abs(need - (mine ? 136 : (100 + 59 * 50 + 59 * 59 * 2) * 2.17)) < 1, "" + need);
+            }
+            for (String[] v : new String[][] {{"1.5", "1.25"}, {"3.0", "3.0"}}) { // 飾品寬限：沒改過才換
+                var x = com.mmorpgcore.config.ConfigFile.parse(text);
+                x.put("general", "balance_version", "10");
+                x.put("gear", "late_boost_free", v[0]);
+                x.put("gear", "late_boost_boss_only", "true");
+                Files.writeString(file, x.serialize());
+                ConfigManager.loadAll();
+                double free = Double.parseDouble(v[1]);
+                check("飾品寬限升級 " + v[0], RpgSetting.get().limitLate(free, false) == free && RpgSetting.get().limitLate(free * 1.01, false) < free * 1.01
+                        && RpgSetting.get().trinketHeal() == 0.02 && RpgSetting.get().limitLate(2, false, false) == 2 && RpgSetting.get().limitLate(4, false, false) < 2.3 && !ConfigManager.view(false).has("gear", "late_boost_boss_only") && RpgSetting.get().trinketHealExempt().size() == 2, "" + RpgSetting.get().limitLate(10, false));
+            }
+            Files.writeString(file, text);
+            ConfigManager.loadAll();
+            boolean same = true, later = true;
+            for (var type : List.of(EntityType.ZOMBIE, EntityType.VINDICATOR, EntityType.WARDEN)) {
+                var tier = ConfigManager.mob().tierDef(type);
+                for (int lv = 1; lv <= 60; lv++) same &= tier.lateHealthAt(lv) == 1.0 && tier.lateDamageAt(lv) == 1.0;
+                later &= tier.lateHealthAt(100) != 1.0 && tier.lateDamageAt(100) != 1.0;
+            }
+            check("60 級以後的怪物成長不影響 60 級以下", same && later, "");
+            var who = new com.mmorpgcore.data.PlayerRpgData();
+            who.setPlayerClass("MAGE");
+            boolean keep = true, up = true;
+            double last = 0;
+            for (int lv = 2; lv <= 120; lv++) {
+                who.setLevel(lv);
+                double got = RpgSetting.get().grown(who, "INT", 1.5 * (lv - 1));
+                if (lv <= 60) keep &= got == 1.5 * (lv - 1);
+                up &= got > last;
+                last = got;
+            }
+            check("法師 60 級以下智力不變、之後每級仍變強", keep && up && last < 1.5 * 119, "" + last);
+        } catch (Exception e) { check("2.0.5 設定檔升級", false, e.toString()); }
+    }
+
     private static double dealt(ServerPlayer p, Mob mob, int n, boolean min) {
         int sharp = EnchantmentHelper.getItemEnchantmentLevel(ench(p, Enchantments.SHARPNESS), p.getMainHandItem());
         float w = (float) p.getAttributeValue(Attributes.ATTACK_DAMAGE) + (sharp > 0 ? 0.5F * sharp + 0.5F : 0);
@@ -433,6 +550,7 @@ public final class AutoTest {
             prof.addProficiencyExp("MELEE", exp - prof.getProficiencyExp("MELEE")); // 測量中不升熟練度
             mob.setHealth(mob.getMaxHealth());
             mob.invulnerableTime = 0;
+            com.mmorpgcore.logic.BurstLimit.clear(p);
             mob.hurt(p.damageSources().playerAttack(p), w);
             double d = mob.getMaxHealth() - mob.getHealth();
             sum += d;
@@ -631,6 +749,28 @@ public final class AutoTest {
         return p.getMaxHealth() - p.getHealth();
     }
 
+    /** 屬性面板用的顯示數值：跟公式一致，亂改它也不影響傷害。 */
+    private static void shownStats(ServerPlayer p) {
+        var z = net.minecraft.world.entity.EntityType.ZOMBIE.create(p.serverLevel());
+        z.setPos(p.position().add(2, 0, 0)); z.setNoAi(true); z.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100000);
+        p.serverLevel().addFreshEntity(z);
+        com.mmorpgcore.data.ShownStats.update(p);
+        var melee = p.getAttribute(com.mmorpgcore.data.ShownStats.MELEE);
+        var arrow = p.damageSources().arrow(net.minecraft.world.entity.EntityType.ARROW.create(p.serverLevel()), p);
+        double[] hit = new double[2];
+        double shown = melee.getValue();
+        for (int k = 0; k < 2; k++) {
+            if (k == 1) for (var a : com.mmorpgcore.data.ShownStats.ATTRIBUTES.getEntries()) p.getAttribute(a).addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(net.minecraft.resources.ResourceLocation.parse("test:cheat"), 50, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+            hit[k] = 1e9;
+            for (int n = 0; n < 40; n++) { z.setHealth(z.getMaxHealth()); z.invulnerableTime = 0; com.mmorpgcore.logic.BurstLimit.clear(p); z.hurt(arrow, 10); hit[k] = Math.min(hit[k], z.getMaxHealth() - z.getHealth()); } // 取最小值，不受暴擊影響
+        }
+        com.mmorpgcore.data.ShownStats.update(p);
+        check("面板顯示數值不影響傷害", hit[0] > 0 && Math.abs(hit[0] - hit[1]) < 0.02, hit[0] + " / " + hit[1]);
+        check("面板顯示數值被亂改會還原", Math.abs(melee.getValue() - shown) < 1e-6, melee.getValue() + " / " + shown);
+        check("面板顯示數值有內容", com.mmorpgcore.data.ShownStats.ATTRIBUTES.getEntries().stream().anyMatch(a -> p.getAttribute(a).getValue() != 0), "近戰 " + shown);
+        z.discard();
+    }
+
     private static void levelChecks(ServerPlayer p) {
         // 怪物等級的兩種決定方式
         Mob z = EntityType.ZOMBIE.create(p.serverLevel());
@@ -664,6 +804,8 @@ public final class AutoTest {
         cmd(p, "rpg admin default mob spawn level_mode");
         cmd(p, "rpg admin default mob spawn distance_random");
         check("還原依玩家等級", !ConfigManager.mob().byDistance(), "");
+
+        shownStats(p);
 
         // 玩家等級上限
         PlayerRpgData d = RpgService.data(p);
@@ -746,10 +888,11 @@ public final class AutoTest {
         step(5, () -> srv(p -> cmd(p, "rpg admin")));
         when(() -> admin() != null, () -> check("/rpg admin 開啟管理介面", admin() != null, ""));
         when(() -> admin().press("mob|difficulty|player+"), () -> { shot("20_admin_difficulty"); tap("page_BATTLE"); });
-        step(5, () -> tap("mob|difficulty|suppression_per_level")); // 等第一個畫面畫出來
+        when(() -> admin().lists("suppression_per_level"), () -> tap("mob|difficulty|suppression_per_level")); // 等這一頁畫出來
         step(3, () -> { type("2.5"); mc().screen.keyPressed(257, 0, 0); });
         step(3, () -> {
-            check("套用前不會生效", admin().state().startsWith("2|") && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-9, admin().state());
+            check("七咒選項有裝才顯示 (戰鬥頁)", admin().lists("fixed_damage_share") == ModCompat.isLoaded("enigmaticlegacyplus") && admin().lists("burst_window"), "");
+            check("套用前不會生效", admin().state().startsWith("2|") && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.0165) < 1e-9, admin().state());
             shot("21_admin_pending");
             tap("apply");
         });
@@ -763,7 +906,7 @@ public final class AutoTest {
         step(5, () -> { shot("22_admin_spawn_player"); tap("mode_distance"); });
         step(5, () -> { shot("23_admin_spawn_distance"); tap("apply"); });
         when(() -> admin().state().startsWith("0|"), () -> {
-            check("介面切換成依距離生怪", ConfigManager.mob().byDistance() && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-9, admin().state());
+            check("介面切換成依距離生怪", ConfigManager.mob().byDistance() && Math.abs(ConfigManager.mob().suppression(2, 1) - 0.0165) < 1e-9, admin().state());
             tap("mode_player");
             tap("page_TIERS");
         });
@@ -783,9 +926,11 @@ public final class AutoTest {
         step(2, () -> { type("level * ("); tap("apply"); });
         when(() -> admin().state().contains("沒有修改"), () -> {
             check("伺服器擋下錯誤公式", admin().state().contains("公式錯誤")
-                    && ConfigManager.view(false).getString("leveling", "xp_formula", "").startsWith("100"), admin().state());
+                    && ConfigManager.view(false).getString("leveling", "xp_formula", "").startsWith("(100 + level"), admin().state());
             tap("page_GEAR");
         });
+        step(5, () -> check("七咒與飾品選項有裝才顯示 (裝備頁)", admin().lists("late_boost_free_trinket") == ModCompat.isLoaded("enigmaticlegacyplus")
+                && admin().lists("late_boost_free") == ModCompat.isLoaded("curios") && admin().lists("trinket_heal") == ModCompat.isLoaded("curios") && admin().lists("late_boost_free_mob") == ModCompat.isLoaded("curios") && admin().lists("late_extra_least") == ModCompat.isLoaded("curios") && admin().lists("burst_formula"), ""));
         step(5, () -> { check("換頁後清掉舊訊息", admin().state().equals("0|"), admin().state()); shot("26_admin_gear"); tap("page_STATS"); });
         step(5, () -> tap("stats_stat_VIT"));
         step(5, () -> { shot("34_admin_stats"); tap("eff|stat.VIT|0"); });
@@ -914,7 +1059,19 @@ public final class AutoTest {
         atk.removeModifier(id);
         check("武器超過等級會打折", Math.abs(strong20 - s.limitWeapon(40, 20) / 40) < 0.02 && Math.abs(strong60 - s.limitWeapon(40, 60) / 40) < 0.02,
                 String.format("攻擊力 40 → Lv.20 %.1f、Lv.60 %.1f", strong20 * 40, strong60 * 40));
+        // 法術：一般強度完全發揮，超誇張的照公式打折、越高還是越痛
+        d.setLevel(20);
+        double small = magicHit(p, dummy, 10) / 10, big = magicHit(p, dummy, 100) / 100 / small, huge = magicHit(p, dummy, 400) / 400 / small;
+        check("一般法術不打折、超強法術照公式打折", s.limitSpell(30, 1) == 30 && Math.abs(big - s.limitSpell(100, 20) / 100) < 0.02 && Math.abs(huge - s.limitSpell(400, 20) / 400) < 0.02 && huge * 400 > big * 100 * 1.3,
+                String.format("Lv.20 原始 100 → %.1f、400 → %.1f", big * 100, huge * 400));
         dummy.discard();
+        boolean rising = true;
+        for (int lv = 46; lv <= 60; lv++) { // 智力照等級點 (每級 1.5 點) 時，每升一級都要更痛
+            double before = 1 + (0.016 * (4 + 1.5 * (lv - 2)) + 0.005 * (lv - 1)) * s.mageGrowth("MAGE", lv - 1), after = 1 + (0.016 * (4 + 1.5 * (lv - 1)) + 0.005 * lv) * s.mageGrowth("MAGE", lv);
+            rising &= after > before;
+        }
+        check("法師後期成長放慢但每級都變強", rising && s.mageGrowth("MAGE", 45) == 1 && s.mageGrowth("MAGE", 60) < 0.9 && s.mageGrowth("PRIEST", 60) == 1, String.format("60 級 %.3f", s.mageGrowth("MAGE", 60)));
+        upgradeCheck(); d.setLevel(60);
 
         cmd(p, "rpg admin set mob difficulty relief_per_level 0"); // 只量保護附魔
         cmd(p, "rpg admin set mob difficulty player_gear_rate 1");
@@ -976,7 +1133,7 @@ public final class AutoTest {
         double out1 = dealt(p, mob, 80, true), in1 = taken(p, mob, 3, 40, true);
         m.setLevel(11);
         double out11 = dealt(p, mob, 80, true), in11 = taken(p, mob, 3, 40, true);
-        check("等壓：1 級打 11 級 -15% / +15%", Math.abs(out11 / out1 - 0.85) < 0.005 && Math.abs(in11 / in1 - 1.15) < 0.005,
+        check("等壓：1 級打 11 級 -16.5% / +16.5%", Math.abs(out11 / out1 - 0.835) < 0.005 && Math.abs(in11 / in1 - 1.165) < 0.005,
                 String.format("打出 x%.3f　承受 x%.3f", out11 / out1, in11 / in1));
         RpgService.data(p).setLevel(11);
         double outSame = dealt(p, mob, 80, true), inSame = taken(p, mob, 3, 40, true);
@@ -1043,7 +1200,7 @@ public final class AutoTest {
 
         Mob boss = spawn(p, EntityType.WARDEN, 60);
         double guard = boss.getData(ModAttachments.MOB_DATA).getGuard();
-        check("Boss 血量超過 1024 改用減傷補足", boss.getMaxHealth() == 1024 && guard > 1.5,
+        check("Boss 血量可以超過 1024，不再用減傷補足", boss.getMaxHealth() > 1500 && Math.abs(guard - 1) < 0.01,
                 String.format("等效血量 %.0f", boss.getMaxHealth() * guard));
         boss.discard();
 
@@ -1103,7 +1260,7 @@ public final class AutoTest {
         try {
             String text = Files.readString(file);
             check("存檔後保留中文說明", text.contains("等級壓制") && text.contains("平衡版本"), "");
-            Files.writeString(file, text.replace("suppression_per_level = 0.015", "suppression_per_level = 0.03"));
+            Files.writeString(file, text.replace("suppression_per_level = 0.0165", "suppression_per_level = 0.03"));
             cmd(p, "rpg reload");
             check("/rpg reload 讀到手動修改", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.03) < 1e-6, "");
             Files.writeString(file, text);
@@ -1111,7 +1268,7 @@ public final class AutoTest {
             check("設定檔讀寫", false, e.toString());
         }
         cmd(p, "rpg reload");
-        check("設定檔全部還原", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.015) < 1e-6 && ConfigManager.mob().minLevel() == 1, "");
+        check("設定檔全部還原", Math.abs(ConfigManager.mob().suppression(2, 1) - 0.0165) < 1e-6 && ConfigManager.mob().minLevel() == 1, "");
 
         int denied = 0;
         for (String c : List.of("rpg admin difficulty player 5", "rpg reload")) {
@@ -1119,6 +1276,86 @@ public final class AutoTest {
             if (parsed.getReader().canRead()) denied++;
         }
         check("一般玩家不能用管理指令", denied == 2, "");
+    }
+
+    /** 多層血條：每 20 滴換一色。 */
+    private static void heartShots() {
+        for (float hp : new float[] {19, 33, 55, 75, 93, 115, 140, 151}) {
+            step(3, () -> srv(p -> {
+                p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(160);
+                p.setHealth(hp);
+            }));
+            step(25, () -> shot("heart_" + (int) hp));
+        }
+        step(1, () -> srv(p -> {
+            p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(20);
+            p.setHealth(p.getMaxHealth());
+        }));
+    }
+
+    private static String raceWas;
+    private static Mob raceFoe;
+
+    /** 種族機制：真的打、真的被打、真的擊殺。 */
+    private static void raceSteps() {
+        step(2, () -> srv(p -> {
+            raceWas = RpgService.data(p).getRace();
+            race(p, "DEMON");
+            raceFoe = spawn(p, EntityType.IRON_GOLEM, 60);
+            raceFoe.setNoAi(true);
+            float max = p.getMaxHealth();
+            check("惡魔：還沒擊殺沒有狂血", near(ClassAbilities.raceDamage(p, RpgService.data(p)), 1.0), "");
+            p.setHealth(max);
+            raceFoe.hurt(p.damageSources().playerAttack(p), 60);
+            check("惡魔：滿血不吸血", p.getHealth() == max, p.getHealth() + "/" + max);
+            p.setHealth(max * 0.2F);
+            float low = p.getHealth();
+            ClassAbilities.bloodPact(p, raceFoe, 5000);
+            double cap = ClassAbilities.standardHealth(p) * RpgSetting.get().ability("blood_cap");
+            check("惡魔：血契有每秒上限", raceFoe.hasData(ModAttachments.MOB_DATA) && near(p.getHealth() - low, cap), low + " → " + p.getHealth() + "，上限 " + cap);
+            check("惡魔：隊友補血 -20%", near(ClassAbilities.healTaken(p), 0.8), "" + ClassAbilities.healTaken(p));
+        }));
+        step(25, () -> srv(p -> { // 過了一秒，量不同血量的吸血比例
+            float max = p.getMaxHealth();
+            p.setHealth(max * 0.9F);
+            float a = p.getHealth();
+            ClassAbilities.bloodPact(p, raceFoe, 10);
+            float high = p.getHealth() - a;
+            p.setHealth(max * 0.1F);
+            a = p.getHealth();
+            ClassAbilities.bloodPact(p, raceFoe, 10);
+            float low = p.getHealth() - a;
+            check("惡魔：血越少吸越多", near(high, 10 * 0.03 * (1 + 2 * 0.1 / 0.7) / 3) && near(low, 0.3), high + " → " + low);
+            Mob z = spawn(p, EntityType.ZOMBIE, 1);
+            z.hurt(p.damageSources().playerAttack(p), 1.0E6F);
+            check("惡魔：擊殺後狂血 +8%", !z.isAlive() && near(ClassAbilities.raceDamage(p, RpgService.data(p)), 1.08), "" + ClassAbilities.raceDamage(p, RpgService.data(p)));
+            p.setHealth(max);
+        }));
+        step(105, () -> srv(p -> {
+            check("惡魔：狂血 5 秒後結束", near(ClassAbilities.raceDamage(p, RpgService.data(p)), 1.0), "");
+            race(p, "ORC");
+        }));
+        for (int i = 0; i < 7; i++) step(12, () -> srv(p -> {
+            p.setHealth(p.getMaxHealth());
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().mobAttack(raceFoe), 1);
+        }));
+        step(1, () -> srv(p -> check("獸人：連續挨打最多 +10%", near(ClassAbilities.raceDamage(p, RpgService.data(p)), 1.10), "" + ClassAbilities.raceDamage(p, RpgService.data(p)))));
+        step(125, () -> srv(p -> {
+            check("獸人：6 秒沒挨打就消退", near(ClassAbilities.raceDamage(p, RpgService.data(p)), 1.0), "");
+            race(p, "ANGEL");
+            check("天使：補血 +10%", near(ClassAbilities.healTaken(p), 1.1), "" + ClassAbilities.healTaken(p));
+            p.setHealth(p.getMaxHealth());
+            raceFoe.discard();
+            race(p, raceWas);
+        }));
+    }
+
+    private static boolean near(double a, double b) { return Math.abs(a - b) < 0.02; }
+
+    private static void race(ServerPlayer p, String id) {
+        RpgService.data(p).setRace(id);
+        AttributeUpdater.reapply(p);
     }
 
     private static void serverChecks(ServerPlayer p, boolean magic, boolean apothic, String cls, String other, String stat, String otherStat) {

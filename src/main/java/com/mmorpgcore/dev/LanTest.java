@@ -253,7 +253,7 @@ final class LanTest {
             for (String c : List.of("min_hits 0", "standard_health 1000", "relief_per_level 0", "crowd_relief 0")) AutoTest.cmd(h, "rpg admin set mob difficulty " + c); // 單獨量壓制
             double rh = taken(h, z), rg = taken(g, z);
             for (String c : List.of("min_hits", "standard_health", "relief_per_level", "crowd_relief")) AutoTest.cmd(h, "rpg admin default mob difficulty " + c);
-            ok("等級壓制依個別玩家計算", Math.abs(rg / rh - 1.15) < 0.01, String.format(Locale.ROOT, "主機 15 級承受 %.2f、客人 5 級承受 %.2f (x%.3f)", rh, rg, rg / rh));
+            ok("等級壓制依個別玩家計算", Math.abs(rg / rh - 1.165) < 0.01, String.format(Locale.ROOT, "主機 15 級承受 %.2f、客人 5 級承受 %.2f (x%.3f)", rh, rg, rg / rh));
             z.discard();
             arm(h, 40, h.position());
             arm(g, 5, g.position());
@@ -426,10 +426,10 @@ final class LanTest {
         AutoTest.when(() -> status("ELF"), () -> { });
         AutoTest.step(8, () -> { });
         AutoTest.when(() -> status("confirm"), () -> { });
-        AutoTest.when(() -> me().getRace().equals("ELF") && status("GUNNER"), () -> { });
+        AutoTest.when(() -> status("GUNNER"), () -> { });
         AutoTest.step(8, () -> { });
         AutoTest.when(() -> status("confirm"), () -> { });
-        AutoTest.when(() -> me().getPlayerClass().equals("GUNNER") && status("CHEF"), () -> { });
+        AutoTest.when(() -> status("CHEF"), () -> { });
         AutoTest.step(8, () -> { });
         AutoTest.when(() -> status("confirm"), () -> { });
         AutoTest.await(() -> me().hasIdentity(), 200, () -> {

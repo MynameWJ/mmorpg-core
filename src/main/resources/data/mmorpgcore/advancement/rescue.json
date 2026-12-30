@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:heal",
+  "display": {
+    "icon": {
+      "id": "minecraft:totem_of_undying"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.rescue.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.rescue.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

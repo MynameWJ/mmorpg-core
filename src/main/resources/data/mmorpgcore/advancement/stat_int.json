@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:stat_50",
+  "display": {
+    "icon": {
+      "id": "minecraft:book"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.stat_int.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.stat_int.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

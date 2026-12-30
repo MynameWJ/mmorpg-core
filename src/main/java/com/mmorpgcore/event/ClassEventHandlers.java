@@ -53,6 +53,7 @@ public final class ClassEventHandlers {
     public static void onHurt(LivingDamageEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer p && RpgService.isRealPlayer(p) && event.getSource().getEntity() != null && event.getSource().getEntity() != p) {
             ClassAbilities.markCombat(p);
+            ClassAbilities.struck(p, event.getSource().getEntity());
             ClassAbilities.rescue(p);
         }
         if (event.getSource().getEntity() instanceof ServerPlayer p && RpgService.isRealPlayer(p) && ClassAbilities.isFoe(event.getEntity())) {
@@ -67,8 +68,16 @@ public final class ClassEventHandlers {
         ServerPlayer healer = HealBridge.take(target);
         if (healer == null || healer == target || !PartyService.members(healer.server, healer.getUUID()).contains(target.getUUID())) return;
         double bonus = RpgSetting.get().virtualBonus(RpgService.data(healer), "spell_heal");
-        if (bonus > 0.0D) event.setAmount((float) (event.getAmount() * (1.0D + bonus)));
+        event.setAmount((float) (event.getAmount() * (1.0D + Math.max(0.0D, bonus)) * ClassAbilities.healTaken(target)));
         PartyService.addHeal(healer, target, Math.min(event.getAmount(), target.getMaxHealth() - target.getHealth()));
+    }
+
+    /** 天使：摔落傷害減少。 */
+    @SubscribeEvent
+    public static void onFall(net.neoforged.neoforge.event.entity.living.LivingFallEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !RpgService.isRealPlayer(p)) return;
+        double cut = RpgSetting.get().virtualBonus(RpgService.data(p), "fall_reduction");
+        if (cut > 0.0D) event.setDamageMultiplier((float) (event.getDamageMultiplier() * Math.max(0.0D, 1.0D - cut)));
     }
 
     /** 弓箭手：射出去的箭有機率還一支。還了就不能再撿，不會越射越多。 */

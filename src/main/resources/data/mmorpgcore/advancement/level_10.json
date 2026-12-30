@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:root",
+  "parent": "mmorpgcore:level_5",
   "display": {
     "icon": {
       "id": "minecraft:wooden_sword"
@@ -13,9 +13,9 @@
         "10"
       ]
     },
-    "frame": "task",
+    "frame": "goal",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:identity",
+  "display": {
+    "icon": {
+      "id": "minecraft:cake"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.stat_all.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.stat_all.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

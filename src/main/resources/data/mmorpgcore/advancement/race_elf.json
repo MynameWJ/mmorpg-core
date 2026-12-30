@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:identity",
+  "display": {
+    "icon": {
+      "id": "minecraft:oak_sapling"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.race_elf.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.race_elf.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

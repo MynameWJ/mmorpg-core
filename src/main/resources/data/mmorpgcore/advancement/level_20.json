@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:level_10",
+  "parent": "mmorpgcore:level_15",
   "display": {
     "icon": {
       "id": "minecraft:stone_sword"

@@ -99,7 +99,11 @@ final class SquadTest {
             case "attack" -> { target = Integer.parseInt(w[1]); swings = Integer.parseInt(w[2]); cool = 3; }
             case "screen" -> { mc.setScreen(new RpgStatusScreen()); ack("ok"); }
             case "close" -> { mc.setScreen(null); ack("ok"); }
-            case "press" -> ack(String.valueOf(mc.screen instanceof RpgStatusScreen s && s.press(w[1])));
+            case "press" -> {
+                boolean hit = mc.screen instanceof RpgStatusScreen s && s.press(w[1]);
+                if (!hit) System.out.println("[點不到] " + w[1] + " 目前畫面 " + (mc.screen == null ? "無" : mc.screen.getClass().getName()) + " 視窗有焦點 " + mc.isWindowActive());
+                ack(String.valueOf(hit));
+            }
             case "shot" -> { AutoTest.shot(w[1]); ack("ok"); }
             case "relog" -> {
                 ack("ok");
@@ -212,7 +216,7 @@ final class SquadTest {
     static void host() {
         AutoTest.step(5, () -> AutoTest.srv(p -> {
             AutoTest.flatten(p);
-            for (String c : List.of("gamerule doMobSpawning false", "gamerule naturalRegeneration false", "gamerule doImmediateRespawn true", "time set 18000")) AutoTest.cmd(p, c);
+            for (String c : List.of("gamerule doMobSpawning false", "kill @e[type=minecraft:slime]", "gamerule naturalRegeneration false", "gamerule doImmediateRespawn true", "time set 18000")) AutoTest.cmd(p, c);
             home = new Vec3(p.getBlockX() + 0.5, p.getBlockY(), p.getBlockZ() + 0.5);
             p.server.setUsesAuthentication(false);
             p.server.setPvpAllowed(true);
@@ -260,8 +264,8 @@ final class SquadTest {
             AutoTest.shot("squad_tab");
             AutoTest.mc().options.keyPlayerList.setDown(false);
             int named = 0;
-            for (var i : AutoTest.mc().getConnection().getOnlinePlayers()) if (i.getTabListDisplayName() != null && i.getTabListDisplayName().getString().contains("Lv.30")) named++;
-            ok("TAB 名單顯示等級", named == 4, named + " 人");
+            for (var i : AutoTest.mc().getConnection().getOnlinePlayers()) if (i.getTabListDisplayName() != null && i.getTabListDisplayName().getString().replaceAll("§.", "").matches("Lv\\.30 (戰士|刺客|守護者|弓箭手|法師|神槍手|牧師) .*")) named++;
+            ok("TAB 名單顯示等級與職業", named == 4, named + " 人");
             for (var m : PartyPayload.current.members()) if (m.name().equals("S2")) ok("隊友血量與等級同步", Math.abs(m.health() * m.maxHealth() - 7) < 1.1 && m.level() == 30, m.toString());
             AutoTest.mc().setScreen(new RpgStatusScreen());
         });

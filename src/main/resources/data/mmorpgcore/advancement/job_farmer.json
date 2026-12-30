@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:job_max",
+  "display": {
+    "icon": {
+      "id": "minecraft:hay_block"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.job_farmer.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.job_farmer.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

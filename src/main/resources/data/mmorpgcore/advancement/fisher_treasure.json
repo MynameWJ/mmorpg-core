@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:job_10",
+  "display": {
+    "icon": {
+      "id": "minecraft:nautilus_shell"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.fisher_treasure.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.fisher_treasure.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -16,6 +16,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -82,12 +83,12 @@ public final class MobScaling {
 
         MobLevelData data = mob.getData(ModAttachments.MOB_DATA);
         double body = data.getBody() * ms.bodyVariance(mob.getType());
-        data.setDamage(Math.max(0.0, damage * strength * (1.0 - body)));
+        data.setDamage(Math.max(0.0, damage * strength * tier.lateDamageAt(level) * (1.0 - body)));
         data.setGrowth(damage);
         data.setGuard(1.0);
         if (health != null) {
             health.addOrReplacePermanentModifier(new AttributeModifier(RpgRules.id("mob_level/strength"),
-                    strength * (1.0 + body) - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+                    strength * tier.lateHealthAt(level) * (1.0 + body) - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             data.setGuard(Math.max(1.0, uncapped(health) / Math.max(1.0, health.getValue())));
         }
         mob.setHealth(mob.getMaxHealth());
@@ -134,6 +135,23 @@ public final class MobScaling {
     }
 
     /** 不受遊戲上限 (1024) 限制時的屬性值。 */
+    /** 本模組讓這隻怪的血量變成原本的幾倍。 */
+    public static double healthGrowth(LivingEntity mob) {
+        AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
+        if (health == null) return 1.0;
+        double base = health.getBaseValue(), mulBase = 0.0, mulTotal = 1.0;
+        for (AttributeModifier m : health.getModifiers()) {
+            if (m.id().getNamespace().equals(com.mmorpgcore.MmorpgCore.MODID)) continue;
+            switch (m.operation()) {
+                case ADD_VALUE -> base += m.amount();
+                case ADD_MULTIPLIED_BASE -> mulBase += m.amount();
+                case ADD_MULTIPLIED_TOTAL -> mulTotal *= 1.0 + m.amount();
+            }
+        }
+        double own = base * (1.0 + mulBase) * mulTotal;
+        return own <= 0.0 ? 1.0 : Math.max(1.0, uncapped(health) / own);
+    }
+
     private static double uncapped(AttributeInstance inst) {
         double base = inst.getBaseValue();
         double mulBase = 0.0;

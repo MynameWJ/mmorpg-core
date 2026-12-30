@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:mage_30",
+  "display": {
+    "icon": {
+      "id": "minecraft:fire_charge"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.mage_multi.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.mage_multi.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

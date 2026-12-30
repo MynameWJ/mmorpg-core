@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:kill_500",
+  "display": {
+    "icon": {
+      "id": "minecraft:skeleton_skull"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.kill_2000.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.kill_2000.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

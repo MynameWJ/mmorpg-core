@@ -72,6 +72,8 @@ public final class Sim {
     private Sim() {}
 
     static final boolean ON = "sim".equals(System.getProperty("mmorpgcore.scenario"));
+    /** 在真的 MC 視窗裡打 (SimShow)。 */
+    static final boolean SHOW = "show".equals(System.getProperty("mmorpgcore.scenario"));
     static final String PART = System.getProperty("mmorpgcore.part", "");
 
     /** 只是讓測試伺服器保持運作，模擬結束後由 finish 關閉。 */
@@ -87,17 +89,25 @@ public final class Sim {
         int level, tier;
         Arena arena;
         double dealt, taken, healed, guarded, lowest = 1;
+        final List<Double> hits = new ArrayList<>(); // 死前每一下掉多少血
         int diedAt = -1, nextUse, shots;
+        /** 打法：0 一般、1 站定不動對打、2 拉打 (打一下退一下、遠程保持距離)。 */
+        int style;
+        boolean poor; // 運氣差的法師：只有兩個普通法術，等級也低
         boolean shield; // 舉盾擋、放下打
         Consumer<Bot> brain;
+        Bot rival; // 玩家對打：打這個人，不打怪
 
         void reset() {
             dealt = taken = healed = guarded = 0;
+            hits.clear();
             lowest = 1;
             diedAt = -1;
             nextUse = shots = 0;
-            shield = false;
+            shield = poor = false;
+            style = 0;
             brain = null;
+            rival = null;
         }
     }
 
@@ -120,8 +130,39 @@ public final class Sim {
     static final List<Arena> LIVE = new ArrayList<>();
     static final List<Runnable> BATCHES = new ArrayList<>();
     private static int batch, wait;
+    private static boolean paused;
     static boolean realtime; // 槍械看真實時間，不能加速
+    /** 大表用：TaC 的計時改成跟遊戲拍數走，電腦忙不忙都一樣準，也能加速。 */
+    private static boolean gunClock;
+    private static volatile long gunNanos;
+    private static void gunClock() {
+        try {
+            Class<?> time = Class.forName("com.tacz.guns.util.time.GunTime");
+            var field = time.getDeclaredField("CLOCK");
+            field.setAccessible(true);
+            Object old = field.get(null);
+            Class<?> type = field.getType();
+            var now = type.getMethod("nowNanos");
+            gunNanos = (Long) now.invoke(old) + 1_000_000_000L;
+            Object ours = java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (o, m, a) -> switch (m.getName()) {
+                case "nowNanos" -> gunNanos;
+                case "hashCode" -> 1;
+                case "equals" -> o == a[0];
+                case "toString" -> "模擬時鐘";
+                default -> m.invoke(old, a);
+            });
+            var get = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            get.setAccessible(true);
+            var unsafe = (sun.misc.Unsafe) get.get(null);
+            unsafe.putObjectVolatile(unsafe.staticFieldBase(field), unsafe.staticFieldOffset(field), ours);
+            long a = (Long) time.getMethod("nowMillis").invoke(null);
+            gunNanos += 50_000_000L;
+            gunClock = (Long) time.getMethod("nowMillis").invoke(null) - a == 50;
+        } catch (ReflectiveOperationException | RuntimeException e) { out("時鐘 " + e); }
+        out("槍的時鐘：" + (gunClock ? "跟遊戲拍數" : "真實時間"));
+    }
     private static long lastTick;
+    private static int ticks, late; // 即時模式：總拍數、來不及跑完的拍數
     static int fails;
 
     static void out(String s) { System.out.println("[模擬] " + s); }
@@ -137,7 +178,14 @@ public final class Sim {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void started(ServerStartedEvent e) {
         if (!ON) return;
-        server = e.getServer();
+        start(e.getServer());
+        if ((PART.startsWith("grid@") || PART.startsWith("every@") || PART.startsWith("relicboss@") || PART.startsWith("fcaboss@") || PART.startsWith("real@") || PART.startsWith("take@")) && com.mmorpgcore.util.ModCompat.gunInstalled() && System.getenv("REALCLOCK") == null) gunClock();
+        SimCases.register();
+        out("開始 " + PART + "，設定：" + RpgSetting.get().modeName());
+    }
+
+    static void start(MinecraftServer from) {
+        server = from;
         level = server.overworld();
         GameRules r = level.getGameRules();
         r.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
@@ -150,9 +198,15 @@ public final class Sim {
         level.setDayTime(18000); // 殭屍骷髏不會被太陽燒
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDamageEvent.Post d) -> {
             Bot v = BY_ID.get(d.getEntity().getUUID());
-            if (v != null) v.taken += d.getNewDamage();
-            Bot a = d.getSource().getEntity() == null ? null : BY_ID.get(d.getSource().getEntity().getUUID());
-            if (a != null && v == null) a.dealt += d.getNewDamage();
+            if (v != null) {
+                v.taken += d.getNewDamage();
+                if (v.diedAt < 0 && (d.getSource().getEntity() instanceof Mob || d.getSource().getEntity() instanceof ServerPlayer o && o != v.p)) v.hits.add((double) d.getNewDamage());
+            }
+            if (System.getenv("SIMDMG") != null && v == null) out(f("傷害\t%d\t%s\t%.1f\t%s\t人 %s\t直接 %s", server.getTickCount(), d.getEntity().getType().toShortString(), d.getNewDamage(), d.getSource().typeHolder().unwrapKey().map(k -> k.location().toString()).orElse("?"), d.getSource().getEntity() == null ? "-" : d.getSource().getEntity().getType().toShortString(), d.getSource().getDirectEntity() == null ? "-" : d.getSource().getDirectEntity().getType().toShortString()));
+            Entity by = d.getSource().getEntity();
+            if (by != null && com.mmorpgcore.util.ModCompat.isLoaded(com.mmorpgcore.util.ModCompat.IRONS_SPELLBOOKS)) by = SimMods.summoner(by); // 召喚物的傷害算主人的
+            Bot a = by == null ? null : BY_ID.get(by.getUUID());
+            if (a != null && (v == null || v != a && a.rival == v)) a.dealt += d.getNewDamage();
             if (a != null && d.getNewDamage() > 2000) out("大傷害 " + d.getEntity().getType() + " 原始 " + d.getOriginalDamage() + " 實際 " + d.getNewDamage() + " 來源 " + d.getSource().getMsgId() + " 直接 " + d.getSource().getDirectEntity() + " " + StackWalker.getInstance().walk(s -> s.skip(3).limit(26).map(f -> f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName()).filter(f -> !f.startsWith("EventBus") && !f.startsWith("Consumer")).toList()));
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingHealEvent h) -> {
@@ -160,13 +214,11 @@ public final class Sim {
             if (b != null) b.healed += Math.min(h.getAmount(), b.p.getMaxHealth() - b.p.getHealth());
         });
         ClassAbilities.onGuard = (p, v) -> { Bot b = BY_ID.get(p.getUUID()); if (b != null) b.guarded += v; };
-        SimCases.register();
-        out("開始 " + PART + "，設定：" + RpgSetting.get().modeName());
     }
 
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post e) {
-        if (!ON || server == null) return;
+        if (!ON && !SHOW || server == null) return;
         try {
             step();
         } catch (Throwable t) {
@@ -179,12 +231,15 @@ public final class Sim {
     private static void step() {
         for (Bot b : POOL) {
             if (b.arena == null) continue;
-            if (!b.p.isRemoved() && b.p.isAlive()) b.p.doTick();
+            if (!b.p.isRemoved() && b.p.isAlive()) try { b.p.doTick(); } catch (net.minecraft.ReportedException e) { if (!PART.startsWith("mix") && !PART.startsWith("grid@")) throw e; }
             b.channel.releaseOutbound();
             b.channel.outboundMessages().clear();
         }
-        if (realtime) {
+        gunNanos += 50_000_000L;
+        if (realtime && !SHOW && !gunClock) {
             long now = System.nanoTime(), left = 50_000_000L - (now - lastTick);
+            ticks++;
+            if (left < -5_000_000L) late++;
             if (left > 0) try { Thread.sleep(left / 1_000_000L, (int) (left % 1_000_000L)); } catch (InterruptedException x) { Thread.currentThread().interrupt(); }
             lastTick = System.nanoTime();
         }
@@ -208,6 +263,8 @@ public final class Sim {
                 if (b.diedAt >= 0) continue;
                 b.lowest = Math.min(b.lowest, b.p.getHealth() / b.p.getMaxHealth());
                 if (!b.p.isAlive()) { b.diedAt = a.time; continue; }
+                Vec3 out = b.p.position().subtract(a.pos).multiply(1, 0, 1); // 玩家也不能飛出場外，否則怪搆不到，等於無敵
+                if (out.length() > 23) b.p.moveTo(a.pos.x + out.x * 23 / out.length(), b.p.getY(), a.pos.z + out.z * 23 / out.length(), b.p.getYRot(), b.p.getXRot());
                 if (b.brain != null) b.brain.accept(b);
             }
             for (Mob m : a.mobs) { // 場地邊界：怪物不能退到玩家追不到的地方
@@ -224,6 +281,8 @@ public final class Sim {
             }
         }
         if (busy) return;
+        if (SHOW && !LIVE.isEmpty() && !paused) { paused = true; wait = 50; return; } // 打完停一下，看得到結果
+        paused = false;
         LIVE.clear();
         for (Bot b : POOL) if (b.arena != null) free(b);
         List<Entity> old = new ArrayList<>();
@@ -236,7 +295,9 @@ public final class Sim {
     }
 
     static void finish() {
+        if (ticks > 0) out("慢拍 " + late + "/" + ticks);
         out("結束，失敗 " + fails);
+        if (SHOW) { SimShow.done(); server = null; return; }
         server.halt(false);
         ConfigManager.loadAll();
         Runtime.getRuntime().halt(0); // 不等存檔，這是一次性的測試世界
@@ -391,6 +452,8 @@ public final class Sim {
         Mob m = (Mob) type.create(level);
         m.moveTo(a.pos.x + dx, a.pos.y, a.pos.z + dz, 180, 0);
         m.setPersistenceRequired();
+        // 這個模組的 Boss 要走正常生成流程，血量攻擊才照它的設定、雪怪才會醒
+        if (id.startsWith("block_factorys_bosses:")) m.finalizeSpawn(level, level.getCurrentDifficultyAt(m.blockPosition()), net.minecraft.world.entity.MobSpawnType.SPAWN_EGG, null);
         level.addFreshEntity(m);
         com.mmorpgcore.data.MobLevelData d = m.getData(com.mmorpgcore.data.ModAttachments.MOB_DATA);
         d.setLevel(lv);
@@ -405,6 +468,7 @@ public final class Sim {
     }
 
     static void anger(Mob m, ServerPlayer p) {
+        if (m instanceof Warden && m.getTarget() == p) return; // 重複激怒會讓音波一直重新倒數，永遠放不出來
         m.setTarget(p);
         if (m instanceof Warden w) {
             w.increaseAngerAt(p, 150, false);
@@ -426,6 +490,7 @@ public final class Sim {
 
     // ------------------------------------------------------------------ 玩家的簡單 AI
     static LivingEntity target(Bot b) {
+        if (b.rival != null) return b.rival.p.isAlive() ? b.rival.p : null;
         LivingEntity best = null;
         for (Mob m : b.arena.mobs) if (m.isAlive() && (best == null || m.distanceToSqr(b.p) < best.distanceToSqr(b.p))) best = m;
         return best;
@@ -440,10 +505,16 @@ public final class Sim {
 
     /** 朝目標走 (speed > 0) 或後退，不會離開場地。 */
     static void walk(Bot b, Vec3 to, double speed) {
+        if (b.style == 1) return;
         Vec3 d = to.subtract(b.p.position()).multiply(1, 0, 1);
         if (d.length() < 0.01) return;
         Vec3 next = b.p.position().add(d.normalize().scale(speed));
-        if (next.distanceTo(b.arena.pos) > 26) return;
+        Vec3 off = b.p.position().subtract(b.arena.pos).multiply(1, 0, 1);
+        if (next.subtract(b.arena.pos).horizontalDistance() > 21 && next.subtract(b.arena.pos).horizontalDistance() > off.length()) { // 到邊了就沿著邊繞
+            Vec3 side = new Vec3(-off.z, 0, off.x).normalize();
+            if (side.dot(d) < 0) side = side.reverse();
+            next = b.p.position().add(side.scale(speed));
+        }
         b.p.moveTo(next.x, b.arena.pos.y, next.z, b.p.getYRot(), b.p.getXRot());
     }
 
@@ -454,7 +525,8 @@ public final class Sim {
         if (m == null) return;
         look(b.p, m.getBoundingBox().getCenter());
         double speed = b.p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) * 2.8;
-        if (gap(b, m) > 2.6) walk(b, m.position(), speed);
+        if (b.style == 2 && b.p.getAttackStrengthScale(0) < 0.85) { if (gap(b, m) < 5) walk(b, b.p.position().scale(2).subtract(m.position()), speed); } // 冷卻時退開，快好了再上
+        else if (gap(b, m) > 2.6) walk(b, m.position(), speed);
         boolean strike = b.p.getAttackStrengthScale(0) >= 1 && gap(b, m) <= 3.0;
         if (b.shield) { // 揮刀的那一刻放下盾牌
             if (strike) b.p.stopUsingItem();
@@ -470,7 +542,7 @@ public final class Sim {
         Vec3 aim = m.getBoundingBox().getCenter().add(m.getDeltaMovement().multiply(1, 0, 1).scale(far / 3.0)).add(0, far * far * 0.0028, 0);
         look(b.p, aim);
         double speed = b.p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
-        if (gap(b, m) < 7) walk(b, b.p.position().scale(2).subtract(m.position()), speed * (b.p.isUsingItem() ? 0.5 : 2.2)); // 邊拉弓邊退
+        if (gap(b, m) < (b.style == 2 ? 12 : 7)) walk(b, b.p.position().scale(2).subtract(m.position()), speed * (b.p.isUsingItem() ? 0.5 : 2.2)); // 邊拉弓邊退
         else if (far > 18) walk(b, m.position(), speed * 0.5);
         if (!b.p.isUsingItem()) b.p.gameMode.useItem(b.p, level, b.p.getMainHandItem(), InteractionHand.MAIN_HAND);
         else if (b.p.getTicksUsingItem() >= 21) {

@@ -73,6 +73,19 @@ public final class RpgTags {
         return false;
     }
 
+    /** 沒有任何近戰標籤、但拿在主手會加攻擊力的武器 (很多模組只登記自己的標籤)。 */
+    public static boolean untaggedMelee(ItemStack stack) {
+        Item i = stack.getItem();
+        if (isMeleeWeapon(stack) || isRangedWeapon(stack) || i instanceof net.minecraft.world.item.ProjectileWeaponItem
+                || stack.is(net.minecraft.tags.ItemTags.PICKAXES) || stack.is(net.minecraft.tags.ItemTags.SHOVELS) || stack.is(net.minecraft.tags.ItemTags.HOES)
+                || i instanceof net.minecraft.world.item.PickaxeItem || i instanceof net.minecraft.world.item.ShovelItem || i instanceof net.minecraft.world.item.HoeItem) return false;
+        double[] sum = {0};
+        stack.forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND, (a, m) -> {
+            if (a.is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)) sum[0] += m.amount();
+        });
+        return sum[0] > 0;
+    }
+
     public static boolean isRangedWeapon(ItemStack stack) {
         for (TagKey<Item> tag : RANGED_WEAPONS) {
             if (stack.is(tag)) return true;

@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:proficiency_max",
+  "display": {
+    "icon": {
+      "id": "minecraft:enchanted_book"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.prof_magic.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.prof_magic.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

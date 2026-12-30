@@ -92,7 +92,7 @@ public final class LifeEventHandlers {
     public static void onServe(PlayerInteractEvent.RightClickItem event) {
         if (!event.getEntity().isSecondaryUseActive() || !event.getItemStack().has(DataComponents.FOOD)) return;
         if (RpgSetting.get().virtualBonus(event.getEntity().getData(com.mmorpgcore.data.ModAttachments.PLAYER_DATA), "serve") <= 0.0D
-                || !LifeService.isDish(event.getLevel(), event.getItemStack())) return;
+                || !event.getItemStack().has(com.mmorpgcore.item.ChefMark.TYPE)) return; // 只有廚師做的料理可以上菜
         event.setCanceled(true); // 兩端都取消，才不會同時開始吃
         event.setCancellationResult(InteractionResult.CONSUME);
         if (event.getEntity() instanceof ServerPlayer p && RpgService.isRealPlayer(p)) LifeService.serve(p, event.getItemStack());
@@ -128,6 +128,7 @@ public final class LifeEventHandlers {
         if (!player.hasCorrectToolForDrops(state, level, pos)) return;
         naturalOre = pos.immutable();
         naturalBy = player.getUUID();
+        if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES) && RpgRules.MINER.equals(RpgService.data(player).getFocus())) com.mmorpgcore.logic.Achievements.award(player, "miner_diamond");
         LifeService.grant(player, RpgRules.MINER, RpgSetting.get().life(RpgTags.isRichOre(state) ? "rich_ore_xp" : "ore_xp"), "挖礦");
         sense(player, level, state, pos);
     }
@@ -174,7 +175,11 @@ public final class LifeEventHandlers {
     }
 
     /** 這次收成總共幾份：1、雙倍 2、大豐收 5。 */
-    private static int harvestTimes(ServerPlayer p) { return roll(p, "bumper_harvest") ? 5 : roll(p, "double_harvest") ? 2 : 1; }
+    private static int harvestTimes(ServerPlayer p) {
+        if (!roll(p, "bumper_harvest")) return roll(p, "double_harvest") ? 2 : 1;
+        com.mmorpgcore.logic.Achievements.award(p, "farmer_bumper");
+        return 5;
+    }
 
     @SubscribeEvent
     public static void onBlockDrops(BlockDropsEvent event) {
@@ -294,6 +299,7 @@ public final class LifeEventHandlers {
             LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, event.getHookEntity().position())
                     .withParameter(LootContextParams.TOOL, p.getMainHandItem()).withParameter(LootContextParams.THIS_ENTITY, event.getHookEntity())
                     .withLuck(p.getLuck()).create(LootContextParamSets.FISHING);
+            com.mmorpgcore.logic.Achievements.award(p, "fisher_treasure");
             extra.addAll(p.server.reloadableRegistries().getLootTable(BuiltInLootTables.FISHING_TREASURE).getRandomItems(params));
         }
         for (ItemStack i : extra) if (!p.getInventory().add(i)) p.drop(i, false);

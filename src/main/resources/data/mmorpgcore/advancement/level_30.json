@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:level_20",
+  "parent": "mmorpgcore:level_25",
   "display": {
     "icon": {
       "id": "minecraft:iron_sword"
@@ -13,9 +13,9 @@
         "30"
       ]
     },
-    "frame": "task",
+    "frame": "goal",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

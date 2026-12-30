@@ -1,5 +1,5 @@
 {
-  "parent": "mmorpgcore:level_50",
+  "parent": "mmorpgcore:level_55",
   "display": {
     "icon": {
       "id": "minecraft:netherite_sword"
@@ -13,9 +13,9 @@
         "60"
       ]
     },
-    "frame": "task",
+    "frame": "challenge",
     "show_toast": true,
-    "announce_to_chat": false,
+    "announce_to_chat": true,
     "hidden": false
   },
   "criteria": {

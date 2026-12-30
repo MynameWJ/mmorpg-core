@@ -1,0 +1,23 @@
+{
+  "parent": "mmorpgcore:job_10",
+  "display": {
+    "icon": {
+      "id": "minecraft:fishing_rod"
+    },
+    "title": {
+      "translate": "advancements.mmorpgcore.fish_100.title"
+    },
+    "description": {
+      "translate": "advancements.mmorpgcore.fish_100.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
