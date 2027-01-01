@@ -36,6 +36,9 @@ public final class CurioCompat {
         return false;
     }
 
+    /** 真的戴著七咒戒 (怪物設定檔 full_pain_items 的飾品)：承受詛咒的人，其他飾品的加傷才放寬到 late_boost_free_trinket 倍。放背包、拿手上都不算。 */
+    public static boolean cursed(LivingEntity entity) { return wearsAny(entity, com.mmorpgcore.config.ConfigManager.mob().fullPainItems()); }
+
     private record Seen(long time, boolean uses) {}
     private static final java.util.Map<LivingEntity, Seen> USES = new java.util.WeakHashMap<>();
 

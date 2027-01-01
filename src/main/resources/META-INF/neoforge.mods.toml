@@ -7,8 +7,8 @@ modId = "mmorpgcore"
 version = "${mod_version}"
 displayName = "MMORPG Core"
 description = '''
-RPG 核心框架：種族 + 職業 + 自由配點 + 熟練度 + 動態怪物等級。
-透過 Data Attachments / Tags / Attribute 與第三方模組連動。
+RPG core: races, classes, life jobs, stat points, weapon skills and levelled mobs. Works alone and supports popular magic, gun and maid mods.
+RPG 核心：種族、主職、副職、配點、熟練度與會升級的怪物。可單獨使用，也支援魔法、槍械、女僕模組。
 '''
 
 [[dependencies.mmorpgcore]]

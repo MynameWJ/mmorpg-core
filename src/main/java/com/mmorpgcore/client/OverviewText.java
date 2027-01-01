@@ -70,16 +70,16 @@ final class OverviewText {
 
     static List<Component> cellTip(Row r, int group) {
         List<Component> out = new ArrayList<>();
-        out.add(Component.literal("§6" + name(r.key()) + "§7　" + GROUPS[group]));
+        out.add(Theme.lit("§6" + name(r.key()) + "§7　" + GROUPS[group]));
         boolean any = false;
         for (Part p : r.parts()) if (p.group() == group && shown(p)) { any = true; out.add(line(p.name(), raw(r.key(), p))); }
-        if (!any) out.add(Component.literal("§7這一類沒有加到"));
-        else if (admin()) out.add(Component.literal("§7全部拿掉的話，會" + (cell(r, group) < 0 ? "多 " : "少 ") + show(r.key(), Math.abs(cell(r, group)))));
+        if (!any) out.add(Theme.lit("§7這一類沒有加到"));
+        else if (admin()) out.add(Theme.lit("§7全部拿掉的話，會" + (cell(r, group) < 0 ? "多 " : "少 ") + show(r.key(), Math.abs(cell(r, group)))));
         return cut(out);
     }
 
     private static Component line(Component name, String text) {
-        return Component.literal("§f").append(name).append(Component.literal("§r　" + (text.startsWith("-") ? "§c" : "§a") + text));
+        return Theme.lit("§f").append(name).append(Theme.lit("§r　" + (text.startsWith("-") ? "§c" : "§a") + text));
     }
 
     /** 合計的算法，照遊戲真正的順序寫。 */
@@ -87,7 +87,7 @@ final class OverviewText {
         List<Component> out = new ArrayList<>();
         String key = r.key();
         if (!admin()) return simple(r);
-        out.add(Component.literal("§6" + name(key) + "§7　怎麼算 (管理員)"));
+        out.add(Theme.lit("§6" + name(key) + "§7　怎麼算 (管理員)"));
         double add = 0, base = 0, cls = 0, dealt = 0;
         List<Double> times = new ArrayList<>();
         for (Part p : r.parts()) switch (p.op()) { case ADD -> add += p.amount(); case BASE -> base += p.amount(); case CLASS -> cls += p.amount(); case DEALT -> dealt += p.amount(); default -> times.add(1 + p.amount()); }
@@ -95,8 +95,8 @@ final class OverviewText {
             StringBuilder f = new StringBuilder("怪打 100 → ");
             double left = 100;
             for (Part p : r.parts()) if (p.amount() != 0) { left *= 1 + p.amount(); f.append(p.group() == GEAR ? "裝備擋掉 " : "主職再擋 ").append(num(-p.amount() * 100)).append("%，剩 ").append(num(left)).append("　"); }
-            out.add(Component.literal("§f" + f));
-            out.add(Component.literal("§7所以總共少受 " + num(100 - left) + "%"));
+            out.add(Theme.lit("§f" + f));
+            out.add(Theme.lit("§7所以總共少受 " + num(100 - left) + "%"));
             return out;
         }
         if (key.startsWith(DAMAGE)) {
@@ -104,29 +104,29 @@ final class OverviewText {
             if (cls != 0) f.append(" × (100% ").append(percent(cls).replaceFirst("^([+-])", "$1 ")).append(")");
             if (dealt != 0) f.append(" × (100% ").append(percent(dealt).replaceFirst("^([+-])", "$1 ")).append(")");
             for (double t : times) f.append(" × ").append(EffectText.trim(Math.rint(t * 1000) / 1000));
-            out.add(Component.literal("§f" + f + " = " + num(r.total(-1) * 100) + "%"));
-            out.add(Component.literal("§7第一個括號：屬性點＋熟練" + (cls != 0 ? "；第二個：主職＋種族" : "")));
+            out.add(Theme.lit("§f" + f + " = " + num(r.total(-1) * 100) + "%"));
+            out.add(Theme.lit("§7第一個括號：屬性點＋熟練" + (cls != 0 ? "；第二個：主職＋種族" : "")));
             for (Part p : r.parts()) out.add(line(p.name(), raw(key, p)));
-            out.add(Component.literal("§7不含連打、偷襲、距離這類看情況的加成，也不含飾品打中時的加傷"));
+            out.add(Theme.lit("§7不含連打、偷襲、距離這類看情況的加成，也不含飾品打中時的加傷"));
             return cut(out);
         }
         StringBuilder f = new StringBuilder("(" + show(key, r.base()) + (add == 0 ? "" : (add < 0 ? " - " : " + ") + show(key, Math.abs(add))) + ")");
         if (base != 0) f.append(" × (100% ").append(percent(base).replaceFirst("^([+-])", "$1 ")).append(")");
         for (double t : times) f.append(" × ").append(EffectText.trim(Math.rint(t * 1000) / 1000));
-        out.add(Component.literal("§f" + f + " = " + show(key, r.total(-1))));
-        out.add(Component.literal("§7原本就有 " + show(key, r.base()) + "，再加上："));
+        out.add(Theme.lit("§f" + f + " = " + show(key, r.total(-1))));
+        out.add(Theme.lit("§7原本就有 " + show(key, r.base()) + "，再加上："));
         for (Part p : r.parts()) out.add(line(p.name(), raw(key, p)));
         if (key.startsWith(SWING)) {
-            out.add(Component.literal("§7打同級、沒護甲、蓄滿力、沒暴擊。不含偷襲這類看情況的"));
+            out.add(Theme.lit("§7打同級、沒護甲、蓄滿力、沒暴擊。不含偷襲這類看情況的"));
             var p = net.minecraft.client.Minecraft.getInstance().player;
             double combo = p == null ? 0 : RpgSetting.get().virtualBonus(p.getData(com.mmorpgcore.data.ModAttachments.PLAYER_DATA), "combo");
-            if (combo > 0 && r.parts().stream().noneMatch(x -> x.name().getString().equals(BARE))) out.add(Component.literal("§7連打疊滿再多 " + num(combo * 100) + "%，一下約 §f" + show(key, r.total(-1) * (1 + combo))));
+            if (combo > 0 && r.parts().stream().noneMatch(x -> x.name().getString().equals(BARE))) out.add(Theme.lit("§7連打疊滿再多 " + num(combo * 100) + "%，一下約 §f" + show(key, r.total(-1) * (1 + combo))));
         }
-        if (key.equals("minecraft:generic.attack_speed")) out.add(Component.literal("§7數字是每秒最多揮幾下"));
-        if (Math.abs(r.total(-1) - r.value()) > 1.0E-3 * Math.max(1, Math.abs(r.value()))) out.add(Component.literal("§e這個能力有上下限，實際是 " + show(key, r.value())));
+        if (key.equals("minecraft:generic.attack_speed")) out.add(Theme.lit("§7數字是每秒最多揮幾下"));
+        if (Math.abs(r.total(-1) - r.value()) > 1.0E-3 * Math.max(1, Math.abs(r.value()))) out.add(Theme.lit("§e這個能力有上下限，實際是 " + show(key, r.value())));
         if (key.equals("minecraft:generic.attack_damage")) {
             int lv = level();
-            out.add(Component.literal("§7你 " + lv + " 級，武器超過 " + num(RpgSetting.get().weaponLimit(lv)) + " 的攻擊力會打折"));
+            out.add(Theme.lit("§7你 " + lv + " 級，武器超過 " + num(RpgSetting.get().weaponLimit(lv)) + " 的攻擊力會打折"));
         }
         return cut(out);
     }
@@ -136,14 +136,14 @@ final class OverviewText {
         List<Component> out = new ArrayList<>();
         String key = r.key(), now = show(key, Math.abs(total(r)));
         if (key.startsWith(SWING)) {
-            out.add(Component.literal("§6" + name(key) + "§7　一下約 §f" + now));
+            out.add(Theme.lit("§6" + name(key) + "§7　一下約 §f" + now));
             var p = net.minecraft.client.Minecraft.getInstance().player;
             double combo = p == null ? 0 : RpgSetting.get().virtualBonus(p.getData(com.mmorpgcore.data.ModAttachments.PLAYER_DATA), "combo");
-            if (combo > 0 && r.parts().stream().noneMatch(x -> x.name().getString().equals(BARE))) out.add(Component.literal("§7連打疊滿約 §f" + show(key, r.total(-1) * (1 + combo))));
+            if (combo > 0 && r.parts().stream().noneMatch(x -> x.name().getString().equals(BARE))) out.add(Theme.lit("§7連打疊滿約 §f" + show(key, r.total(-1) * (1 + combo))));
             return out;
         }
         String word = key.equals(CUT) ? "少受 " : key.startsWith(DAMAGE) ? total(r) < 0 ? "少打 " : "多打 " : key.equals("minecraft:generic.attack_speed") ? "每秒最多揮 " : "現在 ";
-        out.add(Component.literal("§6" + name(key) + "§7　" + word + "§f" + now));
+        out.add(Theme.lit("§6" + name(key) + "§7　" + word + "§f" + now));
         for (Part p : r.parts()) if (p.amount() != 0 && shown(p)) out.add(line(p.name(), raw(key, p)));
         return cut(out);
     }
@@ -166,10 +166,10 @@ final class OverviewText {
             }
         }
         List<Component> out = new ArrayList<>();
-        out.add(Component.literal("§6" + GROUPS[group] + "加成" + (admin() ? "§7　每一格 = 拿掉這一類會少多少" : "")));
-        gives.forEach((id, list) -> out.add(Component.literal("§f").append(names.get(id)).append(Component.literal("§r　" + String.join("§7、", list)))));
-        if (group == TRINKET) for (Component c : now.silent()) out.add(Component.literal("§f").append(c).append(Component.literal("§r　§7效果看它自己的說明")));
-        if (out.size() == 1) out.add(Component.literal("§7目前沒有"));
+        out.add(Theme.lit("§6" + GROUPS[group] + "加成" + (admin() ? "§7　每一格 = 拿掉這一類會少多少" : "")));
+        gives.forEach((id, list) -> out.add(Theme.lit("§f").append(names.get(id)).append(Theme.lit("§r　" + String.join("§7、", list)))));
+        if (group == TRINKET) for (Component c : now.silent()) out.add(Theme.lit("§f").append(c).append(Theme.lit("§r　§7效果看它自己的說明")));
+        if (out.size() == 1) out.add(Theme.lit("§7目前沒有"));
         return cut(out);
     }
 
@@ -181,25 +181,25 @@ final class OverviewText {
 
     static List<Component> lateTip(Late l, boolean boss, int kind) {
         List<Component> out = new ArrayList<>();
-        out.add(Component.literal("§6" + (kind == BY_GEAR ? "武器、防具" : kind == BY_BOTH ? "飾品、武器、防具" : "飾品") + "打中時的加傷§7　" + (boss ? "打 Boss、玩家" : "打一般怪、菁英怪")));
+        out.add(Theme.lit("§6" + (kind == BY_GEAR ? "武器、防具" : kind == BY_BOTH ? "飾品、武器、防具" : "飾品") + "打中時的加傷§7　" + (boss ? "打 Boss、玩家" : "打一般怪、菁英怪")));
         if (!admin()) {
-            out.add(Component.literal(l.hits() == 0 ? "§7先打幾下怪就會顯示" : "§f" + (kind == BY_GEAR ? "武器、防具" : kind == BY_BOTH ? "飾品和武器" : "飾品") + "讓你" + more(l.given())));
+            out.add(Theme.lit(l.hits() == 0 ? "§7先打幾下怪就會顯示" : "§f" + (kind == BY_GEAR ? "武器、防具" : kind == BY_BOTH ? "飾品和武器" : "飾品") + "讓你" + more(l.given())));
             return out;
         }
         if (l.hits() == 0) {
-            out.add(Component.literal("§7有些飾品和武器打中的瞬間才加傷，要打幾下才量得到"));
-            out.add(Component.literal("§7可以打訓練假人" + (boss ? "，類型切到 Boss" : "")));
+            out.add(Theme.lit("§7有些飾品和武器打中的瞬間才加傷，要打幾下才量得到"));
+            out.add(Theme.lit("§7可以打訓練假人" + (boss ? "，類型切到 Boss" : "")));
         } else {
-            out.add(Component.literal("§f原本讓你" + more(l.raw())));
-            if (l.raw() - l.given() > 0.005) out.add(Component.literal("§f打折後實際" + more(l.given())));
-            if (l.high() - l.low() > 0.03 * Math.max(0.1, l.given())) out.add(Component.literal("§e每下不一定：" + times(l.low()) + "～" + times(l.high()) + "，上面是平均"));
-            out.add(Component.literal("§7最近 " + l.hits() + " 下的平均"));
+            out.add(Theme.lit("§f原本讓你" + more(l.raw())));
+            if (l.raw() - l.given() > 0.005) out.add(Theme.lit("§f打折後實際" + more(l.given())));
+            if (l.high() - l.low() > 0.03 * Math.max(0.1, l.given())) out.add(Theme.lit("§e每下不一定：" + times(l.low()) + "～" + times(l.high()) + "，上面是平均"));
+            out.add(Theme.lit("§7最近 " + l.hits() + " 下的平均"));
         }
-        out.add(Component.literal("§7只對不死族、只對真 Boss、照對方血量扣的，打假人量不準，要打那種怪"));
+        out.add(Theme.lit("§7只對不死族、只對真 Boss、照對方血量扣的，打假人量不準，要打那種怪"));
         if (l.free() > 0) {
             String free = EffectText.trim(l.free());
-            out.add(Component.literal("§b公式：原本 " + free + " 倍以內 = 全給"));
-            out.add(Component.literal("§b超過時 = " + free + " × (原本倍數 ÷ " + free + ")^" + EffectText.trim(RpgSetting.get().latePower()) + "，每一下分開算"));
+            out.add(Theme.lit("§b公式：原本 " + free + " 倍以內 = 全給"));
+            out.add(Theme.lit("§b超過時 = " + free + " × (原本倍數 ÷ " + free + ")^" + EffectText.trim(RpgSetting.get().latePower()) + "，每一下分開算"));
         }
         return out;
     }
@@ -207,7 +207,7 @@ final class OverviewText {
     private static List<Component> cut(List<Component> lines) {
         if (lines.size() <= LINES) return lines;
         List<Component> out = new ArrayList<>(lines.subList(0, LINES - 1));
-        out.add(Component.literal("§7…還有 " + (lines.size() - LINES + 1) + " 項"));
+        out.add(Theme.lit("§7…還有 " + (lines.size() - LINES + 1) + " 項"));
         return out;
     }
 }

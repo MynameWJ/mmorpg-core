@@ -91,7 +91,7 @@ final class DummyRenderer extends HumanoidMobRenderer<TrainingDummy, DummyRender
         if (e.info().isEmpty() || far > 1024 || far < 20) return; // 貼很近時會超出畫面，看物品欄上方那行就好
         pose.pushPose();
         pose.translate(0, NEAT ? 0.52 : 0.27, 0);
-        renderNameTag(e, Component.literal("§e" + e.info()), pose, buffer, light, partial);
+        renderNameTag(e, Theme.lit("§e" + e.info()), pose, buffer, light, partial);
         pose.popPose();
     }
 }

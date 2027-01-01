@@ -50,7 +50,7 @@ public class ResetRaceItem extends Item {
         RpgSync.sync(sp);
         stack.consume(1, sp);
         level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§6[RPG] §f種族已重製 (原本：" + old
+        sp.sendSystemMessage(com.mmorpgcore.util.Tr.to(sp, "§6[RPG] §f種族已重製 (原本：" + old
                 + ")！請按 §aO§f 重新選擇種族 (職業不變)"));
         return InteractionResultHolder.sidedSuccess(stack, false);
     }

@@ -315,5 +315,14 @@
   "advancements.mmorpgcore.combo_human_farmer.title": "腳踏實地",
   "advancements.mmorpgcore.combo_human_farmer.description": "人類專精農夫",
   "advancements.mmorpgcore.root_class.title": "MMORPG 職業",
-  "advancements.mmorpgcore.root_class.description": "主職與副職的專屬成就"
+  "advancements.mmorpgcore.root_class.description": "主職與副職的專屬成就",
+  "mmorpgcore.word.戰士": "戰士",
+  "mmorpgcore.word.刺客": "刺客",
+  "mmorpgcore.word.守護者": "守護者",
+  "mmorpgcore.word.弓箭手": "弓箭手",
+  "mmorpgcore.word.法師": "法師",
+  "mmorpgcore.word.神槍手": "神槍手",
+  "mmorpgcore.word.牧師": "牧師",
+  "item.mmorpgcore.handbook": "冒險手冊",
+  "tooltip.mmorpgcore.handbook": "右鍵打開：玩法說明與目標"
 }

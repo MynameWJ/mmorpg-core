@@ -1,0 +1,53 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+        configureEach {
+            // Automated tests, see docs/DEVELOPMENT.md
+            if (project.hasProperty('autotest')) systemProperty 'mmorpgcore.autotest', 'true'
+            if (project.hasProperty('scenario')) systemProperty 'mmorpgcore.scenario', project.property('scenario')
+            if (project.hasProperty('part')) systemProperty 'mmorpgcore.part', project.property('part')
+        }
+    }
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+// Tests need more mods to compile, so they are only built with -Pautotest, and never packed into the jar.
+if (!project.hasProperty('autotest')) sourceSets.main.java.exclude 'com/mmorpgcore/dev/**', 'com/mmorpgcore/client/HudProbe.java'
+
+dependencies {
+    // Compile-only, never packed into the jar. See README.md for the list.
+    compileOnly fileTree(dir: 'libs', include: '*.jar')
+}
+
+processResources {
+    def props = [mod_version: mod_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+jar { exclude 'com/mmorpgcore/dev/**', 'com/mmorpgcore/client/HudProbe*' }
+jar {
+    from('LICENSE') { rename { 'LICENSE_mmorpgcore' } }
+    from('LICENSE-ART.md') { rename { 'LICENSE_ART_mmorpgcore.md' } }
+    from('CREDITS.md') { rename { 'CREDITS_mmorpgcore.md' } }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

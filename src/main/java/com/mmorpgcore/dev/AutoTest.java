@@ -133,6 +133,8 @@ public final class AutoTest {
                 case "show" -> step(5, () -> srv(SimShow::begin));
                 case "tryout" -> TryOut.steps();
                 case "overview" -> { OverviewTest.alone(); step(10, AutoTest::finish); }
+                case "docs" -> { DocShots.steps(); step(10, AutoTest::finish); }
+                case "book" -> { HandbookTest.steps(); step(10, AutoTest::finish); }
                 case "dummy" -> { DummyTest.steps(); step(10, AutoTest::finish); }
                 case "maid" -> MaidFight.steps();
                 case "classes" -> ClassTest.steps();
@@ -299,11 +301,14 @@ public final class AutoTest {
         }));
         when(() -> cd().getLevel() == 20, () -> check("等級同步", cd().getLevel() == 20, ""));
         HudTest.steps();
+        HandbookTest.steps();
+        step(3, () -> mc().setScreen(new RpgStatusScreen()));
         step(5, () -> {
             shot("04_stats");
             for (int i = 0; i < 3; i++) press("plus_" + stat);
-            press("plus_VIT");
+            mc().screen.mouseScrolled(0, 0, 0, -20); // 英文說明比較長，最後一列要捲下去
         });
+        step(3, () -> { press("plus_VIT"); mc().screen.mouseScrolled(0, 0, 0, 20); });
         step(5, () -> press("minus_" + stat));
         step(10, () -> {
             shot("05_stats_pending");

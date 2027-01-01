@@ -67,7 +67,7 @@ public class RpgStatusScreen extends PanelScreen {
     private int lastAsk;
 
     public RpgStatusScreen() {
-        super(Component.literal("RPG 狀態面板"));
+        super(Theme.lit("RPG 狀態面板"));
     }
 
     @Override
@@ -150,7 +150,7 @@ public class RpgStatusScreen extends PanelScreen {
             boolean done = !RpgRules.NONE.equals(picks[i]), on = i == step;
             String label = STEPS[i] + (done ? "：" + (i == 0 ? s.raceName(picks[i]) : i == 1 ? s.className(picks[i]) : s.jobName(picks[i])) : "");
             String text = (done ? "✔ " : (i + 1) + " ") + label;
-            int bw = this.font.width(text) + 14;
+            int bw = Theme.width(text) + 14;
             boolean hov = over(sx, PAD, bw, 15);
             int go = i;
             Theme.panel(g, sx, PAD, bw, 15, on ? 0xFF3A3220 : hov ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : hov ? Theme.SUB : done ? Theme.GREEN : Theme.BORDER);
@@ -159,7 +159,9 @@ public class RpgStatusScreen extends PanelScreen {
             sx += bw + 4;
         }
         String note = locked ? "這項已經選定，要用重製券才能更改" : step == 2 ? "四個都能練，專精可以練到 " + s.jobFocusMax() + " 級" : "三頁都能先看，按下開始冒險才會定下來";
-        Theme.right(g, Theme.fit(note, w - sx - PAD - 8), w - PAD - 2, PAD + 4, Theme.SUB);
+        Theme.slim(g, note, w - PAD - 22, PAD + 4, w - sx - PAD - 28, Theme.SUB, 2);
+        button(g, "handbook", "?", w - PAD - 16, PAD, 16, 16, true, Theme.GOLD, () -> HandbookScreen.open(this));
+        if (over(w - PAD - 16, PAD, 16, 16)) tooltip = List.of(Theme.lit("冒險手冊"), Theme.lit("§7玩法說明與目標"));
 
         int top = PAD + 20, bottom = h - PAD, ch = bottom - top;
         int lw = 106, x = PAD;
@@ -173,8 +175,8 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.panel(g, x, ry, lw, rh, on || hov ? Theme.PANEL_HI : Theme.PANEL, on ? color : hov ? Theme.SUB : Theme.BORDER);
             g.fill(x + 1, ry + 2, x + 3, ry + rh - 2, on || hov ? color : color & 0x60FFFFFF);
             Theme.icon(g, id, x + 6, ry + (rh - ic) / 2, ic);
-            Theme.text(g, Theme.fit(step == 0 ? s.raceName(id) : step == 1 ? s.className(id) : s.jobName(id), lw - ic - 14), x + 10 + ic, ry + rh / 2 - 9, on ? color : Theme.TEXT);
-            Theme.text(g, Theme.fit(tagline(id), lw - ic - 14), x + 10 + ic, ry + rh / 2 + 1, Theme.SUB);
+            Theme.slim(g, step == 0 ? s.raceName(id) : step == 1 ? s.className(id) : s.jobName(id), x + 10 + ic, ry + rh / 2 - 9, lw - ic - 14, on ? color : Theme.TEXT, 0);
+            Theme.slim(g, tagline(id), x + 10 + ic, ry + rh / 2 + 1, lw - ic - 14, Theme.SUB, 0);
             hits.add(new Hit(id, x, ry, lw, rh, () -> {
                 if (locked) return;
                 scroll = 0;
@@ -215,7 +217,7 @@ public class RpgStatusScreen extends PanelScreen {
     }
 
     /** 一句話特色。 */
-    private static String tagline(String id) {
+    static String tagline(String id) {
         return switch (id) {
             case RpgRules.HUMAN -> "全能、升級快";
             case RpgRules.ELF -> "遠程與魔法";
@@ -270,12 +272,14 @@ public class RpgStatusScreen extends PanelScreen {
         g.pose().scale(big, big, 1);
         g.drawString(this.font, Theme.fit(name, (int) ((pw - 12) / big)), 0, 0, color, true);
         g.pose().popPose();
-        Theme.text(g, Theme.fit(tagline(id), pw - 14), x + 7, ty + 20, Theme.TEXT);
+        Theme.slim(g, tagline(id), x + 7, ty + 20, pw - 14, Theme.TEXT, 0);
         if (rate == null) return;
+        int lead = 20; // 文字欄寬，其他語言比較長
+        for (String s : RATE) lead = Math.max(lead, Theme.width(s));
         for (int i = 0; i < 4; i++) {
             int ry = ty + 34 + i * 10;
             Theme.text(g, RATE[i], x + 7, ry, Theme.SUB);
-            int from = x + 30, cell = (pw - 38) / 5;
+            int from = x + 10 + lead, cell = (pw - 18 - lead) / 5;
             for (int k = 0; k < 5; k++) Theme.round(g, from + k * cell, ry + 2, cell - 2, 5, k < rate[i] ? color : 0xFF2B3448);
         }
     }
@@ -298,7 +302,7 @@ public class RpgStatusScreen extends PanelScreen {
         int total = 0;
         for (List<String> part : List.of(good, bad)) if (!part.isEmpty()) {
             total += 17;
-            for (String line : part) total += this.font.split(Component.literal(line), cw - 22).size() * 10 + 8;
+            for (String line : part) total += this.font.split(Theme.lit(line), cw - 22).size() * 10 + 8;
         }
         scrollArea(g, x, y, cw, ch, total);
         clip(g, x, y, cw, ch);
@@ -309,7 +313,7 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.text(g, part == good ? "種族能力" : "代價", x + 1, ry + 2, color);
             ry += 14;
             for (String line : part) {
-                List<FormattedCharSequence> lines = this.font.split(Component.literal(line), cw - 22);
+                List<FormattedCharSequence> lines = this.font.split(Theme.lit(line), cw - 22);
                 int rh = lines.size() * 10 + 8;
                 Theme.round(g, x, ry, cw - 6, rh - 3, Theme.PANEL_HI);
                 g.fill(x, ry + 1, x + 2, ry + rh - 4, color);
@@ -326,7 +330,7 @@ public class RpgStatusScreen extends PanelScreen {
         List<String> gift = new ArrayList<>();
         c.startStats().forEach((id, n) -> RpgSetting.get().stats().stream().filter(st -> st.id().equals(id)).findFirst().ifPresent(st -> gift.add(st.displayName() + " +" + n)));
         if (gift.isEmpty()) return y;
-        Theme.text(g, Theme.fit("開局送 " + String.join("、", gift), cw), x, y, Theme.BLUE);
+        Theme.slim(g, "開局送 " + String.join("、", gift), x, y, cw, Theme.BLUE, 0);
         return y + 13;
     }
 
@@ -358,7 +362,7 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.panel(g, cx, y, cw, 39, on || over(cx, y, cw, 39) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.accent(id) : id.equals(mine) ? Theme.GREEN : Theme.BORDER);
             if (on) g.fill(cx + 3, y + 37, cx + cw - 3, y + 38, Theme.accent(id));
             Theme.icon(g, id, cx + cw / 2 - 11, y + 3, 22);
-            Theme.center(g, Theme.fit(classes ? s.className(id) : s.jobName(id), cw - 2), cx + cw / 2, y + 28, on ? Theme.accent(id) : id.equals(mine) ? Theme.GREEN : Theme.TEXT);
+            Theme.slim(g, classes ? s.className(id) : s.jobName(id), cx + cw / 2, y + 28, cw - 2, on ? Theme.accent(id) : id.equals(mine) ? Theme.GREEN : Theme.TEXT, 1);
             hits.add(new Hit(id, cx, y, cw, 39, () -> {
                 scroll = 0;
                 pick.accept(id);
@@ -371,15 +375,15 @@ public class RpgStatusScreen extends PanelScreen {
         record Row(String when, List<FormattedCharSequence> lines, int state, boolean bad) {} // state：0 學會、1 下一個、2 還沒到
         List<Row> rows = new ArrayList<>();
         int tw = cw - 58;
-        for (String line : EffectText.lines(a.always(), 1)) rows.add(new Row("固定", this.font.split(Component.literal(line), tw), 0, line.contains(" -")));
-        for (String line : EffectText.lines(a.perLevel(), 1)) rows.add(new Row("每級", this.font.split(Component.literal(line), tw), 0, false));
+        for (String line : EffectText.lines(a.always(), 1)) rows.add(new Row("固定", this.font.split(Theme.lit(line), tw), 0, line.contains(" -")));
+        for (String line : EffectText.lines(a.perLevel(), 1)) rows.add(new Row("每級", this.font.split(Theme.lit(line), tw), 0, false));
         boolean[] next = {false};
         a.steps().forEach((lv, effects) -> {
             String text = String.join("、", EffectText.lines(effects, 1));
             if (lv > maxLevel || text.isEmpty()) return;
             int state = level >= lv ? 0 : next[0] ? 2 : 1;
             if (state == 1) next[0] = true;
-            rows.add(new Row("Lv." + lv, this.font.split(Component.literal(text), tw), state, false));
+            rows.add(new Row("Lv." + lv, this.font.split(Theme.lit(text), tw), state, false));
         });
         int total = rows.stream().mapToInt(r -> r.lines.size() * 10 + 8).sum();
         scrollArea(g, x, y, cw, ch, total);
@@ -434,7 +438,7 @@ public class RpgStatusScreen extends PanelScreen {
 
     private static final int LEVEL_ALL = Integer.MAX_VALUE;
 
-    private static String jobHint(String job) {
+    static String jobHint(String job) {
         return switch (job) {
             case RpgRules.CHEF -> "吃料理、上菜升級";
             case RpgRules.MINER -> "挖天然的礦升級";
@@ -458,9 +462,9 @@ public class RpgStatusScreen extends PanelScreen {
             boolean on = t == tab;
             boolean hov = over(tx, PAD, tw, 20);
             Theme.panel(g, tx, PAD, tw, 20, on || hov ? Theme.PANEL_HI : Theme.PANEL, on ? Theme.GOLD : Theme.BORDER);
-            int cw = 18 + this.font.width(t.title);
+            int cw = Math.min(tw - 4, 18 + Theme.width(t.title));
             Theme.icon(g, t == Tab.CLASS ? d.getPlayerClass() : t.icon, tx + (tw - cw) / 2 - 1, PAD + 2, 16);
-            Theme.text(g, t.title, tx + (tw - cw) / 2 + 18, PAD + 6, on ? Theme.GOLD : Theme.TEXT);
+            Theme.slim(g, t.title, tx + (tw - cw) / 2 + 18, PAD + 6, cw - 18, on ? Theme.GOLD : Theme.TEXT, 0);
             if (t == Tab.STATS && d.getStatusPoints() > 0) Theme.round(g, tx + tw - 7, PAD + 3, 4, 4, Theme.RED);
             hits.add(new Hit("tab_" + t.name(), tx, PAD, tw, 20, () -> {
                 tab = t;
@@ -497,14 +501,14 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.panel(g, x + 5, y + 5, pw - 10, modelH, Theme.SLOT, Theme.accent(d.getPlayerClass()));
             art(g, d.getPlayerClass(), x + 6, y + 6, pw - 12, modelH - 2);
         }
-        if (over(x + 5, y + 5, pw - 10, modelH)) tooltip = List.of(Component.literal(showModel ? "§7點一下換回主職圖" : "§7點一下看自己的角色"));
+        if (over(x + 5, y + 5, pw - 10, modelH)) tooltip = List.of(Theme.lit(showModel ? "§7點一下換回主職圖" : "§7點一下看自己的角色"));
         hits.add(new Hit("model", x + 5, y + 5, pw - 10, modelH, () -> showModel = !showModel));
 
         int cx = x + pw / 2;
         int ly = y + modelH + 10;
-        Theme.center(g, Theme.fit(p == null ? "?" : p.getName().getString(), pw - 10), cx, ly, Theme.TEXT);
+        Theme.slim(g, p == null ? "?" : p.getName().getString(), cx, ly, pw - 10, Theme.TEXT, 1);
         ly += 12;
-        Theme.center(g, Theme.fit(s.raceName(d.getRace()) + " · " + s.className(d.getPlayerClass()) + " · " + s.jobName(d.getFocus()), pw - 8), cx, ly, Theme.GOLD);
+        Theme.slim(g, s.raceName(d.getRace()) + " · " + s.className(d.getPlayerClass()) + " · " + s.jobName(d.getFocus()), cx, ly, pw - 8, Theme.GOLD, 1);
         ly += 15;
 
         String cls = d.getPlayerClass();
@@ -525,10 +529,10 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.center(g, "經驗 x" + boost + "  " + RpgFormat.formatTicks(left), cx, ly, Theme.GREEN);
             if (over(x, ly - 2, pw, 12)) {
                 List<Component> tip = new ArrayList<>();
-                tip.add(Component.literal("§6經驗加倍券"));
+                tip.add(Theme.lit("§6經驗加倍券"));
                 for (int tier : PlayerRpgData.BOOST_TIERS) {
                     if (d.getBoostTicks(tier) <= 0) continue;
-                    tip.add(Component.literal(tier == boost
+                    tip.add(Theme.lit(tier == boost
                             ? "§ax" + tier + " 生效中  " + RpgFormat.formatTicks(left)
                             : "§7x" + tier + " 等待中  " + RpgFormat.formatTicks(d.getBoostTicks(tier))));
                 }
@@ -539,8 +543,10 @@ public class RpgStatusScreen extends PanelScreen {
         }
         boolean admin = p != null && p.hasPermissions(2);
         int bw = admin ? pw - 44 : pw - 10;
-        button(g, "hud_edit", "調整畫面位置", x + 5, y + ph - 35, pw - 10, 14, true, Theme.BORDER,
+        button(g, "hud_edit", "調整畫面位置", x + 5, y + ph - 35, pw - 28, 14, true, Theme.BORDER,
                 () -> Minecraft.getInstance().setScreen(new HudEditScreen(this)));
+        button(g, "handbook", "?", x + pw - 19, y + ph - 35, 14, 14, true, Theme.GOLD, () -> HandbookScreen.open(this));
+        if (over(x + pw - 19, y + ph - 35, 14, 14)) tooltip = List.of(Theme.lit("冒險手冊"), Theme.lit("§7玩法說明與目標"));
         button(g, "hud", "等級條：" + (RpgHud.enabled() ? "顯示" : "隱藏"), x + 5, y + ph - 19, bw, 14,
                 true, Theme.BORDER, RpgHud::toggle);
         if (admin) {
@@ -561,7 +567,7 @@ public class RpgStatusScreen extends PanelScreen {
         int left = d.getStatusPoints() - pendingTotal();
 
         Theme.text(g, "可分配點數", x + 1, y + 1, Theme.SUB);
-        Theme.text(g, String.valueOf(left), x + 6 + this.font.width("可分配點數"), y + 1, left > 0 ? Theme.GOLD : Theme.SUB);
+        Theme.text(g, String.valueOf(left), x + 6 + Theme.width("可分配點數"), y + 1, left > 0 ? Theme.GOLD : Theme.SUB);
         Theme.right(g, "Shift ×5　Ctrl 全部", x + cw, y + 1, Theme.DIM);
 
         // 對同級怪的實際減傷
@@ -569,9 +575,9 @@ public class RpgStatusScreen extends PanelScreen {
         String cut = String.format(Locale.ROOT, "對同級怪減傷 %.0f%%", m.total() * 100);
         String parts = String.format(Locale.ROOT, "　裝備與體質 %.0f%%、主職 %.0f%%", m.gear() * 100, m.job() * 100);
         Theme.text(g, cut, x + 1, y + 13, Theme.GREEN);
-        Theme.text(g, parts, x + 1 + this.font.width(cut), y + 13, Theme.SUB);
-        if (over(x, y + 11, cw, 11)) tooltip = List.of(Component.literal("§6對同級一般怪的實際減傷"),
-                Component.literal("§7護甲、保護附魔和體質給的護甲合在一起算，超過 45% 的部分只算 6 成"), Component.literal("§7主職的最後減傷另外乘，不受裝備影響"));
+        Theme.text(g, parts, x + 1 + Theme.width(cut), y + 13, Theme.SUB);
+        if (over(x, y + 11, cw, 11)) tooltip = List.of(Theme.lit("§6對同級一般怪的實際減傷"),
+                Theme.lit("§7護甲、保護附魔和體質給的護甲合在一起算，超過 45% 的部分只算 6 成"), Theme.lit("§7主職的最後減傷另外乘，不受裝備影響"));
 
         int footY = y + ch - 18;
         int listY = y + 25;
@@ -606,7 +612,7 @@ public class RpgStatusScreen extends PanelScreen {
         List<String> parts = EffectText.statLines(st.effects(), Math.max(1, total));
         for (int n = parts.size(); ; n--) {
             String desc = (total > 0 ? "" : "每點 ") + String.join("、", parts.subList(0, n)) + (n < parts.size() ? "…" : "");
-            List<FormattedCharSequence> lines = this.font.split(Component.literal(desc), rw - 38 - 48);
+            List<FormattedCharSequence> lines = this.font.split(Theme.lit(desc), rw - 38 - 48);
             if (lines.size() <= 2 || n <= 1) return lines;
         }
     }
@@ -624,12 +630,12 @@ public class RpgStatusScreen extends PanelScreen {
         int tx = x + 38;
         int ty = y + Math.max(2, (rh - 8 - shownLines * 10) / 2);
         Theme.text(g, st.displayName(), tx, ty, Theme.TEXT);
-        int nx = tx + this.font.width(st.displayName()) + 6;
+        int nx = tx + Theme.width(st.displayName()) + 6;
         Theme.text(g, String.valueOf(have), nx, ty, Theme.GOLD);
-        if (add > 0) Theme.text(g, "+" + add, nx + this.font.width(String.valueOf(have)) + 4, ty, Theme.GREEN);
+        if (add > 0) Theme.text(g, "+" + add, nx + Theme.width(String.valueOf(have)) + 4, ty, Theme.GREEN);
 
         int gift = RpgSetting.get().classDef(d.getPlayerClass()).startStats().getOrDefault(st.id(), 0);
-        if (gift > 0) Theme.text(g, "主職 +" + gift, nx + this.font.width(have + (add > 0 ? " +" + add : "")) + 10, ty, Theme.BLUE);
+        if (gift > 0) Theme.text(g, "主職 +" + gift, nx + Theme.width(have + (add > 0 ? " +" + add : "")) + 10, ty, Theme.BLUE);
         int total = have + add + gift;
         int color = add > 0 ? Theme.GREEN : total > 0 ? Theme.TEXT : Theme.SUB;
         for (int i = 0; i < shownLines; i++) {
@@ -646,12 +652,12 @@ public class RpgStatusScreen extends PanelScreen {
         }
         if (hov && mx < minus) {
             List<Component> tip = new ArrayList<>();
-            tip.add(Component.literal("§6" + st.displayName() + "§7　每點效果"));
-            for (String l : EffectText.lines(st.effects(), 1)) tip.add(Component.literal("§f" + l));
+            tip.add(Theme.lit("§6" + st.displayName() + "§7　每點效果"));
+            for (String l : EffectText.lines(st.effects(), 1)) tip.add(Theme.lit("§f" + l));
             if (total > 0) {
-                tip.add(Component.literal(add > 0 ? "§7套用後 " + total + " 點" : "§7目前 " + total + " 點"));
-                for (String l : EffectText.statLines(st.effects(), total)) tip.add(Component.literal("§a" + l));
-                if (total > RpgSetting.get().damageSoft()) tip.add(Component.literal("§7超過 " + EffectText.trim(RpgSetting.get().damageSoft()) + " 點後，傷害加成只算一半"));
+                tip.add(Theme.lit(add > 0 ? "§7套用後 " + total + " 點" : "§7目前 " + total + " 點"));
+                for (String l : EffectText.statLines(st.effects(), total)) tip.add(Theme.lit("§a" + l));
+                if (total > RpgSetting.get().damageSoft()) tip.add(Theme.lit("§7超過 " + EffectText.trim(RpgSetting.get().damageSoft()) + " 點後，傷害加成只算一半"));
             }
             tooltip = tip;
         }
@@ -692,8 +698,8 @@ public class RpgStatusScreen extends PanelScreen {
             int cx = x + nameW + i * col;
             boolean hov = over(cx, y, col, 13);
             Theme.round(g, cx + 1, y, col - 2, 13, hov ? Theme.PANEL_HI : Theme.SLOT);
-            Theme.center(g, heads[i], cx + col / 2, y + 3, i == 4 ? Theme.GOLD : hov ? Theme.TEXT : Theme.SUB);
-            if (hov) tooltip = i < 4 ? OverviewText.groupTip(now, i) : List.of(Component.literal("§6合計§7　你現在的數值" + (OverviewText.admin() ? "，放在數字上看怎麼算" : "")));
+            Theme.slim(g, heads[i], cx + col / 2, y + 3, col - 3, i == 4 ? Theme.GOLD : hov ? Theme.TEXT : Theme.SUB, 1);
+            if (hov) tooltip = i < 4 ? OverviewText.groupTip(now, i) : List.of(Theme.lit("§6合計§7　你現在的數值" + (OverviewText.admin() ? "，放在數字上看怎麼算" : "")));
         }
         List<OverviewPayload.Late> late = now.trinkets() ? List.of(now.mob(), now.boss()) : List.of();
         int damage = (int) now.rows().stream().filter(r -> r.key().startsWith(OverviewPayload.DAMAGE)).count(); // 飾品加傷接在傷害加成下面
@@ -708,15 +714,15 @@ public class RpgStatusScreen extends PanelScreen {
             if (hov || i % 2 == 0) g.fill(x, ry, x + cw - 6, ry + rowH - 1, hov ? Theme.PANEL_HI : 0x40101420);
             if (isLate) {
                 OverviewPayload.Late l = late.get(extra);
-                Theme.text(g, Theme.fit(OverviewText.BY[now.kind()] + (extra == 1 ? "加傷 Boss" : "加傷 小怪"), nameW - 4), x + 2, ry + 3, Theme.TEXT);
+                Theme.slim(g, OverviewText.BY[now.kind()] + (extra == 1 ? "加傷 Boss" : "加傷 小怪"), x + 2, ry + 3, nameW - 4, Theme.TEXT, 0);
                 String text = l.hits() == 0 ? "先打幾下" : (l.given() >= 1 ? "+" : "") + Math.round((l.given() - 1) * 100) + "%";
-                Theme.right(g, Theme.fit(text, col * 5 - 4), x + nameW + (l.hits() == 0 ? col * 2 + 16 : now.kind() == OverviewPayload.BY_GEAR ? col : col * 2) - 3, ry + 3, l.hits() == 0 ? Theme.DIM : l.given() < 1 ? Theme.RED : Theme.GREEN);
+                Theme.slim(g, text, x + nameW + (l.hits() == 0 ? col * 2 + 16 : now.kind() == OverviewPayload.BY_GEAR ? col : col * 2) - 3, ry + 3, col * 5 - 4, l.hits() == 0 ? Theme.DIM : l.given() < 1 ? Theme.RED : Theme.GREEN, 2);
                 if (l.hits() > 0) Theme.right(g, text, x + nameW + col * 5 - 3, ry + 3, Theme.GOLD);
                 if (hov) tooltip = OverviewText.lateTip(l, extra == 1, now.kind());
                 continue;
             }
             OverviewPayload.Row r = now.rows().get(i < damage ? i : i - late.size());
-            Theme.text(g, Theme.fit(OverviewText.name(r.key()), nameW - 4), x + 2, ry + 3, Theme.TEXT);
+            Theme.slim(g, OverviewText.name(r.key()), x + 2, ry + 3, nameW - 4, Theme.TEXT, 0);
             for (int k = 0; k < 4; k++) {
                 double v = OverviewText.cell(r, k);
                 boolean zero = Math.abs(v) < 1.0E-6;
@@ -724,7 +730,7 @@ public class RpgStatusScreen extends PanelScreen {
                 if (seen && over(x + nameW + k * col, ry, col, rowH)) tooltip = OverviewText.cellTip(r, k);
             }
             double total = OverviewText.total(r);
-            Theme.right(g, Theme.fit(r.key().startsWith(OverviewPayload.DAMAGE) ? OverviewText.signed(r.key(), total) : OverviewText.show(r.key(), total), col), x + nameW + col * 5 - 3, ry + 3, Theme.GOLD);
+            Theme.slim(g, r.key().startsWith(OverviewPayload.DAMAGE) ? OverviewText.signed(r.key(), total) : OverviewText.show(r.key(), total), x + nameW + col * 5 - 3, ry + 3, col, Theme.GOLD, 2);
             if (seen && (over(x, ry, nameW, rowH) || over(x + nameW + 4 * col, ry, col, rowH))) tooltip = OverviewText.totalTip(r);
         }
         g.disableScissor();
@@ -752,7 +758,7 @@ public class RpgStatusScreen extends PanelScreen {
             int ty = ry + (rh - 30) / 2;
             String name = RpgRules.profDisplayName(key);
             Theme.text(g, name, tx, ty, color);
-            Theme.text(g, "Lv." + lvl, tx + this.font.width(name) + 6, ty, Theme.GOLD);
+            Theme.text(g, "Lv." + lvl, tx + Theme.width(name) + 6, ty, Theme.GOLD);
             Theme.right(g, name + "傷害"
                     + " +" + EffectText.trim(lvl * s.profBonusPerLevel(key) * 100.0) + "%", rx, ty, Theme.GREEN);
             Theme.bar(g, tx, ty + 11, rx - tx, 7, s.profProgress(total), max ? Theme.GOLD : color);
@@ -823,7 +829,7 @@ public class RpgStatusScreen extends PanelScreen {
         int top = y;
         if (!now.inviter().isEmpty()) {
             Theme.panel(g, x, top, cw, 20, 0xFF4A3D1C, Theme.GOLD);
-            Theme.text(g, Theme.fit(now.inviter() + " 邀請你組隊", cw - 92), x + 6, top + 6, Theme.GOLD);
+            Theme.slim(g, now.inviter() + " 邀請你組隊", x + 6, top + 6, cw - 92, Theme.GOLD, 0);
             button(g, "party_accept", "接受", x + cw - 84, top + 2, 38, 16, true, Theme.GREEN, () -> party("accept"));
             button(g, "party_decline", "拒絕", x + cw - 42, top + 2, 38, 16, true, Theme.RED, () -> party("decline"));
             top += 24;
@@ -832,9 +838,8 @@ public class RpgStatusScreen extends PanelScreen {
         if (!members.isEmpty()) {
             String count = members.size() + " / " + s.partyMaxSize() + " 人";
             Theme.text(g, count, x + 1, top + 4, Theme.GOLD);
-            Theme.text(g, Theme.fit("總經驗 +" + EffectText.trim(Math.round(now.bonus() * 1000) / 10.0) + "%", cw - 148 - this.font.width(count)), x + 9 + this.font.width(count), top + 4,
-                    now.bonus() > 0 ? Theme.GREEN : Theme.SUB);
-            if (over(x, top, cw - 136, 16)) tooltip = List.of(Component.literal("§7同維度 " + EffectText.trim(s.partyRange()) + " 格內一起分經驗，附近每多一人 +" + each + "%"));
+            Theme.slim(g, "總經驗 +" + EffectText.trim(Math.round(now.bonus() * 1000) / 10.0) + "%", x + 9 + Theme.width(count), top + 4, cw - 148 - Theme.width(count), now.bonus() > 0 ? Theme.GREEN : Theme.SUB, 0);
+            if (over(x, top, cw - 136, 16)) tooltip = List.of(Theme.lit("§7同維度 " + EffectText.trim(s.partyRange()) + " 格內一起分經驗，附近每多一人 +" + each + "%"));
             boolean fire = now.friendlyFire();
             button(g, "party_fire", "友傷：" + (fire ? "開" : "關"), x + cw - 60, top, 60, 16, leader,
                     fire ? Theme.RED : Theme.GREEN, () -> party("friendlyfire " + (fire ? "off" : "on")));
@@ -864,7 +869,7 @@ public class RpgStatusScreen extends PanelScreen {
         if (members.isEmpty()) {
             Theme.panel(g, x, ry, inner, 42, Theme.SLOT, Theme.BORDER);
             Theme.center(g, "還沒有隊伍", x + inner / 2, ry + 9, Theme.GOLD);
-            Theme.center(g, Theme.fit("邀請別人就會自動建立，附近每多一人總經驗 +" + each + "%", inner - 8), x + inner / 2, ry + 24, Theme.SUB);
+            Theme.slim(g, "邀請別人就會自動建立，附近每多一人總經驗 +" + each + "%", x + inner / 2, ry + 24, inner - 8, Theme.SUB, 1);
         }
         double best = Math.max(1.0, members.stream().mapToDouble(PartyPayload.Member::damage).sum());
         for (int i = 0; i < slots; i++) {
@@ -886,7 +891,7 @@ public class RpgStatusScreen extends PanelScreen {
                 Theme.panel(g, cx, cy, cardW, rowH - 2, Theme.SLOT, Theme.BORDER);
                 var info = mc.getConnection().getPlayerInfo(n);
                 if (info != null) RpgHud.face(g, info.getProfile().getId(), cx + 3, cy + 3, 13);
-                Theme.text(g, Theme.fit(n, cardW - 62), cx + 20, cy + 6, Theme.TEXT);
+                Theme.slim(g, n, cx + 20, cy + 6, cardW - 62, Theme.TEXT, 0);
                 if (shown(cy, rowH, top, vh)) button(g, "party_invite_" + n, "邀請", cx + cardW - 38, cy + 1, 36, 17, true, Theme.GREEN, () -> party("invite " + n));
             }
         }
@@ -903,10 +908,10 @@ public class RpgStatusScreen extends PanelScreen {
         if (!near) g.fill(x + 6, y + 4, x + 28, y + 26, 0x90101010);
         if (online && hasClass) Theme.icon(g, m.cls(), x + 20, y + 16, 12);
         int tx = x + 35, right = x + cw - 5;
-        Theme.text(g, Theme.fit(m.name(), cw - 40 - (captain ? 24 : manage ? 38 : 0)), tx, y + 5, near ? Theme.TEXT : Theme.DIM);
+        Theme.slim(g, m.name(), tx, y + 5, cw - 40 - (captain ? 24 : manage ? 38 : 0), near ? Theme.TEXT : Theme.DIM, 0);
         String lv = online ? "Lv." + m.level() : "離線";
         Theme.text(g, lv, tx, y + 16, online ? Theme.GOLD : Theme.DIM);
-        if (online && hasClass) Theme.text(g, RpgSetting.get().className(m.cls()), tx + this.font.width(lv) + 5, y + 16, accent);
+        if (online && hasClass) Theme.text(g, RpgSetting.get().className(m.cls()), tx + Theme.width(lv) + 5, y + 16, accent);
         if (captain) Theme.right(g, "隊長", right, y + 5, Theme.GOLD);
         if (manage) {
             button(g, "party_leader_" + m.name(), "升隊長", x + cw - 39, y + 2, 36, 12, true, Theme.BORDER, () -> party("leader " + m.name()));
@@ -918,10 +923,10 @@ public class RpgStatusScreen extends PanelScreen {
             return;
         }
         String hp = (int) Math.ceil(m.health() * m.maxHealth()) + "/" + (int) Math.ceil(m.maxHealth());
-        Theme.bar(g, x + 6, y + 30, cw - 16 - this.font.width(hp), 6, m.health(), m.health() <= 0.3F ? Theme.RED : m.health() <= 0.6F ? Theme.GOLD : Theme.GREEN);
+        Theme.bar(g, x + 6, y + 30, cw - 16 - Theme.width(hp), 6, m.health(), m.health() <= 0.3F ? Theme.RED : m.health() <= 0.6F ? Theme.GOLD : Theme.GREEN);
         Theme.right(g, hp, right, y + 29, Theme.TEXT);
         Theme.bar(g, x + 6, y + 38, cw - 12, 3, share, Theme.BLUE);
-        if (over(x, y + 28, cw, ch - 28)) tooltip = List.of(Component.literal("§a血量 " + hp), Component.literal(String.format(Locale.ROOT, "§9全隊傷害的 %.0f%%", share * 100)));
+        if (over(x, y + 28, cw, ch - 28)) tooltip = List.of(Theme.lit("§a血量 " + hp), Theme.lit(String.format(Locale.ROOT, "§9全隊傷害的 %.0f%%", share * 100)));
     }
 
     /** 按鈕要完整露出才能按，避免按到捲動區外面。 */
@@ -949,7 +954,7 @@ public class RpgStatusScreen extends PanelScreen {
             return;
         }
         boolean dead = boss.health() <= 0F;
-        Theme.text(g, Theme.fit(boss.name(), cw - 100), x + 1, y + 2, Theme.GOLD);
+        Theme.slim(g, boss.name(), x + 1, y + 2, cw - 100, Theme.GOLD, 0);
         Theme.right(g, dead ? "已擊敗" : String.format(Locale.ROOT, "%.0f / %.0f", boss.health(), boss.maxHealth()),
                 x + cw - 1, y + 2, dead ? Theme.GREEN : Theme.TEXT);
         Theme.bar(g, x, y + 13, cw, 6, boss.health() / Math.max(1F, boss.maxHealth()), Theme.RED);
@@ -969,7 +974,7 @@ public class RpgStatusScreen extends PanelScreen {
             int ry = y + i * rowH - scroll;
             boolean me = hit.name().equals(myName()) || hit.name().startsWith(myName() + "  (");
             Theme.panel(g, x, ry, inner, rowH - 2, Theme.SLOT, me ? Theme.GOLD : Theme.BORDER);
-            Theme.text(g, Theme.fit((i + 1) + ". " + hit.name(), inner - 110), x + 5, ry + 3, me ? Theme.GOLD : Theme.TEXT);
+            Theme.slim(g, (i + 1) + ". " + hit.name(), x + 5, ry + 3, inner - 110, me ? Theme.GOLD : Theme.TEXT, 0);
             Theme.right(g, big(hit.damage()) + String.format(Locale.ROOT, "  %.0f%%", total <= 0 ? 0 : hit.damage() / total * 100), x + inner - 5, ry + 3, Theme.TEXT);
             Theme.bar(g, x + 5, ry + 14, inner - 10, 5, hit.damage() / best, i == 0 ? Theme.GOLD : Theme.BLUE);
         }
@@ -1016,7 +1021,7 @@ public class RpgStatusScreen extends PanelScreen {
             Theme.item(g, stack, cx + 2, cy + 2, 1);
             if (times == 0) g.fill(cx + 1, cy + 1, cx + cell - 2, cy + cell - 2, 200, 0xB010141D); // 沒吃過：變暗
             if (hov) {
-                tooltip = List.of(stack.getHoverName(), Component.literal(times > 0
+                tooltip = List.of(stack.getHoverName(), Theme.lit(times > 0
                         ? "§a已品嚐 " + times + " 次" : "§7尚未品嚐，第一次吃可獲得經驗"));
             }
         }

@@ -53,11 +53,11 @@ final class HeartBar {
             else if (i * 2 + 1 == top) heart(g, hx, y, true, state, layer);
         }
         String text = hp + "/" + max;
-        int tx = x - 3 - Theme.font().width(text);
-        g.drawString(Theme.font(), text, tx, y + 1, state.isEmpty() ? 0xFF000000 | color(layer) : 0xFFFFFFFF);
+        int tx = x - 3 - Theme.width(text);
+        g.drawString(Theme.font(), Theme.tr(text), tx, y + 1, state.isEmpty() ? 0xFF000000 | color(layer) : 0xFFFFFFFF);
         if (extra > 0) { // 黃心寫成數字，不另外佔一排
             String plus = "+" + extra;
-            g.drawString(Theme.font(), plus, tx - 3 - Theme.font().width(plus), y + 1, 0xFF000000 | GOLD);
+            g.drawString(Theme.font(), Theme.tr(plus), tx - 3 - Theme.width(plus), y + 1, 0xFF000000 | GOLD);
         }
     }
 

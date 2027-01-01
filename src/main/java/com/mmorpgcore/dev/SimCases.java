@@ -63,6 +63,7 @@ final class SimCases {
         if (PART.startsWith("fca")) FcaTest.register();
         if (PART.startsWith("real@")) RealTest.register();
         if (PART.startsWith("take@")) TakeCase.register();
+        if (PART.startsWith("blade@") || PART.startsWith("speed@")) BladeCase.register();
         if (PART.startsWith("mix")) SimMix.register();
         if (PART.equals("cook2")) SimCook.register();
         SimEvery.overrides();

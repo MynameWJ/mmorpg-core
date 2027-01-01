@@ -104,7 +104,7 @@ public final class MobSettingTemplate {
         t.comment("(只對上面那些人) 寫死數值的附帶傷害 (反傷飾品、其他模組的侵蝕、隕石) 跟著怪物血量成長幾成。",
                 "這類傷害不吃玩家的任何加成，怪物血量變多之後會完全沒感覺。原版的火燒、中毒、摔落不受影響。0 = 不成長，1 = 完全跟上");
         t.entry("fixed_damage_share", "0.5").blank();
-        t.comment("戴著這些飾品的玩家，被怪物打時「受到的傷害加倍」會完整生效，不會被上面的單下上限壓掉 (例如七咒之戒)。填 [] = 關閉");
+        t.comment("戴著這些飾品的玩家，被怪物打時「受到的傷害加倍」會完整生效，不會被上面的單下上限壓掉 (例如七咒之戒)。其他飾品加傷的寬限 late_boost_free_trinket 也只給戴著它們的人。填 [] = 兩個都關閉");
         t.list("full_pain_items", RpgMobSetting.DEFAULT_PAIN.toArray(String[]::new)).blank();
 
         t.comment("各分級的細部設定：",

@@ -99,7 +99,7 @@ public final class Overview {
             if (!parts.isEmpty()) attributes.add(new Row(id, inst.getBaseValue(), inst.getValue(), parts));
         }
         attributes.sort(Comparator.comparingInt((Row r) -> FIRST.contains(r.key()) ? FIRST.indexOf(r.key()) : FIRST.size()).thenComparing(Row::key));
-        boolean both = CurioCompat.uses(player, known);
+        boolean both = CurioCompat.cursed(player);
         Late mob = late(player, all, false, cut ? s.lateFree(both, false) : 0.0), boss = late(player, all, true, cut ? s.lateFree(both, true) : 0.0);
         if (kind == BY_GEAR && mob.hits() + boss.hits() > 0 && Math.abs(mob.given() - 1) < 0.005 && Math.abs(boss.given() - 1) < 0.005) kind = NOBODY; // 量過了，沒有這種效果
         int after = rows.size() - 1; // 接在各種傷害後面、減傷前面

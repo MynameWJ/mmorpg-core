@@ -21,10 +21,10 @@ public final class ChefTooltip {
     public static void onTooltip(ItemTooltipEvent event) {
         ChefMark mark = event.getItemStack().get(ChefMark.TYPE);
         if (mark == null) return;
-        event.getToolTip().add(Component.literal("§6廚師製作：" + mark.name()));
+        event.getToolTip().add(Theme.lit("§6廚師製作：" + mark.name()));
         var food = event.getItemStack().get(DataComponents.FOOD);
         for (MobEffectInstance e : LifeService.dishEffects(mark.level(), food == null ? 1.0 : LifeService.quality(food))) {
-            MutableComponent line = Component.literal("§9吃了有 ").append(Component.translatable(e.getDescriptionId()));
+            MutableComponent line = Theme.lit("§9吃了有 ").append(Component.translatable(e.getDescriptionId()));
             if (e.getAmplifier() > 0) line.append(" " + (e.getAmplifier() + 1) + " 級");
             event.getToolTip().add(line.append(String.format(java.util.Locale.ROOT, " (%d:%02d)", e.getDuration() / 1200, e.getDuration() / 20 % 60)));
         }

@@ -46,7 +46,7 @@ public final class PartyEventHandlers {
         var text = net.minecraft.network.chat.Component.literal("§6Lv." + data.getLevel() + "§r ");
         String cls = data.getPlayerClass();
         if (!com.mmorpgcore.util.RpgRules.NONE.equals(cls)) {
-            text.append(net.minecraft.network.chat.Component.literal(com.mmorpgcore.config.RpgSetting.get().className(cls) + " ").withColor(com.mmorpgcore.util.RpgRules.classColor(cls)));
+            text.append(net.minecraft.network.chat.Component.translatableWithFallback("mmorpgcore.word." + com.mmorpgcore.config.RpgSetting.get().className(cls), com.mmorpgcore.config.RpgSetting.get().className(cls)).append(" ").withColor(com.mmorpgcore.util.RpgRules.classColor(cls)));
         }
         event.setDisplayName(text.append(name));
     }

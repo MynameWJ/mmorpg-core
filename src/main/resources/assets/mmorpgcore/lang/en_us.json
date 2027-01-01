@@ -315,5 +315,14 @@
   "advancements.mmorpgcore.combo_human_farmer.title": "Down to Earth",
   "advancements.mmorpgcore.combo_human_farmer.description": "Human Farmer",
   "advancements.mmorpgcore.root_class.title": "MMORPG Classes",
-  "advancements.mmorpgcore.root_class.description": "Class and life job feats"
+  "advancements.mmorpgcore.root_class.description": "Class and life job feats",
+  "mmorpgcore.word.戰士": "Warrior",
+  "mmorpgcore.word.刺客": "Assassin",
+  "mmorpgcore.word.守護者": "Guardian",
+  "mmorpgcore.word.弓箭手": "Archer",
+  "mmorpgcore.word.法師": "Mage",
+  "mmorpgcore.word.神槍手": "Gunner",
+  "mmorpgcore.word.牧師": "Priest",
+  "item.mmorpgcore.handbook": "Adventurer's Handbook",
+  "tooltip.mmorpgcore.handbook": "Right-click to open: how to play, and goals"
 }

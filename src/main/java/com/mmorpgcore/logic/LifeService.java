@@ -59,7 +59,7 @@ public final class LifeService {
             AttributeUpdater.reapply(player);
             player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.3F);
             boolean ability = s.job(job).abilities().steps().subMap(before, false, after, true).size() > 0;
-            player.sendSystemMessage(Component.literal("§6[RPG] §f" + s.jobName(job) + "升到 §aLv." + after + (ability ? "§f，解鎖新能力！§7 (按 O 看副職頁)" : "")));
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f" + s.jobName(job) + "升到 §aLv." + after + (ability ? "§f，解鎖新能力！§7 (按 O 看副職頁)" : "")));
         }
         RpgSync.sync(player);
         return gained;
@@ -78,7 +78,7 @@ public final class LifeService {
         double xp = s.jobThreshold(whole) + (level - whole) * (s.jobThreshold(whole + 1) - s.jobThreshold(whole));
         d.setLifeXp(job, Math.min(s.jobThreshold(s.jobFocusMax()), d.getLifeXp(job) + xp));
         d.addProficiencyExp(RpgRules.CRAFT_LIFE, -old);
-        player.sendSystemMessage(Component.literal("§6[RPG] §f原本的生活熟練度已換成 §a" + s.jobName(job) + " Lv." + s.jobLevel(d, job)));
+        player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f原本的生活熟練度已換成 §a" + s.jobName(job) + " Lv." + s.jobLevel(d, job)));
     }
 
     /** 同一個地方一直釣，經驗越來越少；換到 16 格外就恢復。 */

@@ -63,7 +63,8 @@ final class SimMods {
             double v = s.getSpellPower(l, b.p) / (s.getEffectiveCastTime(l, b.p) + 6);
             if (v > top) { top = v; best = s; lv = l; }
         }
-        if (best != null) best.attemptInitiateCast(b.p.getMainHandItem(), lv, b.p.level(), b.p, CastSource.SPELLBOOK, true, "mainhand");
+        if (best != null) { boolean ok = best.attemptInitiateCast(b.p.getMainHandItem(), lv, b.p.level(), b.p, CastSource.SPELLBOOK, true, "mainhand");
+            if (System.getenv("SIMDMG") != null) Sim.out(Sim.f("唱\t%d\t%s\t%s\t唱%d\t冷卻%d\t魔力%.0f", Sim.server.getTickCount(), best.getSpellName(), ok, best.getEffectiveCastTime(lv, b.p), io.redspace.ironsspellbooks.capabilities.magic.MagicManager.getEffectiveSpellCooldown(best, b.p, CastSource.SPELLBOOK), m.getMana())); }
         else if (t.isAlive() && Sim.gap(b, t) < 3 && b.p.getAttackStrengthScale(0) >= 1) b.p.attack(t);
     }
 

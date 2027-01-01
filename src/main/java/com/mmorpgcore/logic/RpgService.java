@@ -30,8 +30,21 @@ public final class RpgService {
         return entity instanceof ServerPlayer && !(entity instanceof FakePlayer);
     }
 
+    private static final String BOOK_TAG = "mmorpgcore_handbook";
+
+    /** 每個人第一次進這個世界時送一本冒險手冊 (死亡、換維度都不會再送)。 */
+    public static void giveHandbook(ServerPlayer player) {
+        if (!RpgSetting.get().giveHandbook() || !isRealPlayer(player)) return;
+        net.minecraft.nbt.CompoundTag all = player.getPersistentData(), kept = all.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        if (kept.getBoolean(BOOK_TAG)) return;
+        kept.putBoolean(BOOK_TAG, true);
+        all.put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG, kept);
+        net.minecraft.world.item.ItemStack book = new net.minecraft.world.item.ItemStack(com.mmorpgcore.item.ModItems.HANDBOOK.get());
+        if (!player.getInventory().add(book)) player.drop(book, false);
+    }
+
     public static void actionBar(ServerPlayer player, String text) {
-        player.displayClientMessage(Component.literal(text), true);
+        player.displayClientMessage(com.mmorpgcore.util.Tr.to(player, text), true);
     }
 
     /** 依主職倍率、種族加成、加倍券計算並給予角色經驗，回傳實際獲得的經驗值。生活經驗在 LifeService。 */
@@ -78,7 +91,7 @@ public final class RpgService {
             AttributeUpdater.reapply(player); // 每級自動獲得的基礎能力
             player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
                     SoundSource.PLAYERS, 1.0F, 1.0F);
-            player.sendSystemMessage(Component.literal(
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, 
                     "§6[RPG] §e升級！§f你現在是 §aLv." + d.getLevel()
                             + "§f，剩餘屬性點 §b" + d.getStatusPoints() + "§f (按 O 開啟面板)"));
         }
@@ -93,7 +106,7 @@ public final class RpgService {
         d.addProficiencyExp(key, exp);
         int after = d.getProficiencyLevel(key);
         if (after > before) {
-            player.sendSystemMessage(Component.literal(
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, 
                     "§6[RPG] §b" + RpgRules.profDisplayName(key) + "熟練度提升至 Lv." + after));
             return true;
         }
@@ -117,21 +130,21 @@ public final class RpgService {
             d.setPlayerClass(RpgRules.NONE);
             d.setFocus(RpgRules.NONE);
             d.setVersion(PlayerRpgData.VERSION);
-            if (played) player.sendSystemMessage(Component.literal("§6[RPG] §f已更新到 2.0：職業改成§a主職＋副職§f，免費重選一次。"
+            if (played) player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f已更新到 2.0：職業改成§a主職＋副職§f，免費重選一次。"
                     + "屬性點退還 §b" + d.getStatusPoints() + "§f 點，等級與熟練度都保留。請按 §aO§f 開始選擇"));
             return;
         }
         String cls = d.getPlayerClass();
         if (!RpgRules.NONE.equals(cls) && !s.isActiveClass(cls)) {
             d.setPlayerClass(RpgRules.NONE);
-            player.sendSystemMessage(Component.literal("§6[RPG] §f伺服器沒有開放「" + s.className(cls) + "」，請按 §aO§f 免費重選主職"));
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f伺服器沒有開放「" + s.className(cls) + "」，請按 §aO§f 免費重選主職"));
         }
         for (String stat : List.of(RpgRules.INT, RpgRules.DEX)) {
             int have = d.getStat(stat);
             if (have <= 0 || s.isValidStat(stat)) continue;
             d.setStat(stat, 0);
             d.setStatusPoints(d.getStatusPoints() + have);
-            player.sendSystemMessage(Component.literal("§6[RPG] §f" + (stat.equals(RpgRules.INT) ? "智力" : "靈巧") + "目前用不到，已退還 §b" + have + "§f 點"));
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f" + (stat.equals(RpgRules.INT) ? "智力" : "靈巧") + "目前用不到，已退還 §b" + have + "§f 點"));
         }
     }
 

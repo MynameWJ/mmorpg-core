@@ -30,7 +30,7 @@ final class PredictCase {
     private static final int EACH = 16, HITS = 12;
     private record Load(String name, List<TrinketCase.Item> items, int man) {}
 
-    static void register() {
+    static void register() { if (System.getenv("SIMDMG") != null) TakeCase.watch();
         RelicTest.listen();
         String w = PART.split("@")[1];
         if (w.equals("real")) { BATCHES.add(() -> { for (int i = 0; i < RealTest.count(); i++) run(RealTest.level(i), RealTest.job(i), List.of(new Load("真實玩家", List.of(), i), new Load("真實玩家", List.of(), i), new Load("真實玩家", List.of(), i))); }); return; }

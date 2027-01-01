@@ -184,14 +184,14 @@ public final class PartyService extends SavedData {
         }
         all.invites.put(to.getUUID(), new Invite(from.getUUID(), from.getScoreboardName(), now + INVITE_TICKS));
         tell(from, "§a已邀請 " + to.getScoreboardName() + "§7 (60 秒內有效)");
-        to.sendSystemMessage(Component.literal("§6[組隊] §f" + from.getScoreboardName() + " 邀請你組隊　")
-                .append(link("§a[接受]", "/rpg party accept")).append(Component.literal(" ")).append(link("§c[拒絕]", "/rpg party decline")));
+        to.sendSystemMessage(com.mmorpgcore.util.Tr.to(to, "§6[組隊] §f" + from.getScoreboardName() + " 邀請你組隊　")
+                .append(link(to, "§a[接受]", "/rpg party accept")).append(Component.literal(" ")).append(link(to, "§c[拒絕]", "/rpg party decline")));
         sync(to);
         return true;
     }
 
-    private static Component link(String text, String command) {
-        return Component.literal(text).withStyle(st -> st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command)));
+    private static Component link(ServerPlayer to, String text, String command) {
+        return com.mmorpgcore.util.Tr.to(to, text).withStyle(st -> st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command)));
     }
 
     public static boolean accept(ServerPlayer player) {
@@ -347,7 +347,7 @@ public final class PartyService extends SavedData {
     }
 
     private static void tell(ServerPlayer player, String text) {
-        player.sendSystemMessage(Component.literal("§6[組隊] " + text));
+        player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[組隊] " + text));
     }
 
     private static void announce(MinecraftServer server, Party party, String text) {

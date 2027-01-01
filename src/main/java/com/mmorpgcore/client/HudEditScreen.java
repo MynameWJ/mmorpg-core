@@ -21,7 +21,7 @@ public final class HudEditScreen extends Screen {
     private double offX, offY;
 
     public HudEditScreen(Screen back) {
-        super(Component.literal("調整畫面位置"));
+        super(Theme.lit("調整畫面位置"));
         this.back = back;
     }
 
@@ -56,7 +56,7 @@ public final class HudEditScreen extends Screen {
             g.renderOutline(x - 1, y - 1, r - x + 2, d - y + 2, color);
             g.fill(r - 5, d - 5, r + 1, d + 1, color); // 右下角：拉大小
             String tag = NAMES[i] + " " + Math.round(places[i].scale() * 100) + "%";
-            int tw = Theme.font().width(tag) + 6, ty = d + 13 <= height ? d + 1 : y - 13, tx = Mth.clamp(x - 1, 0, width - tw);
+            int tw = Theme.width(tag) + 6, ty = d + 13 <= height ? d + 1 : y - 13, tx = Mth.clamp(x - 1, 0, width - tw);
             g.fill(tx, ty, tx + tw, ty + 12, 0xD0131722);
             Theme.text(g, tag, tx + 3, ty + 2, color);
         }

@@ -90,7 +90,7 @@ public final class RpgHud {
         int y = g.guiHeight() / 2 + 14;
         Theme.panel(g, x, y, w, 48, 0xC0131722, Theme.BORDER);
         String lv = "Lv." + d.getLevel();
-        Theme.text(g, Theme.fit(maid.getDisplayName().getString(), w - 20 - Theme.font().width(lv)), x + 6, y + 4, Theme.TEXT);
+        Theme.text(g, Theme.fit(maid.getDisplayName().getString(), w - 20 - Theme.width(lv)), x + 6, y + 4, Theme.TEXT);
         Theme.right(g, lv, x + w - 6, y + 4, Theme.GOLD);
         Theme.bar(g, x + 6, y + 15, w - 12, 5, max ? 1.0 : d.getXp() / need, max ? Theme.GOLD : Theme.GREEN);
         String[] names = {"戰鬥", "飲食", "挖礦", "農業"}; // 順序同 XpSource
@@ -141,14 +141,14 @@ public final class RpgHud {
         if (!online || now <= 0F) g.fill(x + 3, y + 3, x + 19, y + 19, 0xA0101010);
         String lv = online ? "Lv." + m.level() : "離線";
         Theme.text(g, lv, x + 22, y + 3, online ? Theme.GOLD : Theme.DIM);
-        int nx = x + 25 + Theme.font().width(lv);
+        int nx = x + 25 + Theme.width(lv);
         String job = online && !m.cls().equals(RpgRules.NONE) ? RpgSetting.get().className(m.cls()) : "";
-        int jw = job.isEmpty() ? 0 : Theme.font().width(job) + 3;
+        int jw = job.isEmpty() ? 0 : Theme.width(job) + 3;
         if (jw > 0) Theme.right(g, job, x + W - 4, y + 3, Theme.BLUE);
         Theme.text(g, Theme.fit(m.name(), x + W - 4 - jw - nx), nx, y + 3, online ? Theme.TEXT : Theme.DIM);
         if (online) {
             String hp = now <= 0F ? "倒地" : (int) Math.ceil(now) + "/" + (int) Math.ceil(max);
-            int bw = W - 29 - Theme.font().width(hp);
+            int bw = W - 29 - Theme.width(hp);
             Theme.bar(g, x + 22, y + 13, bw, 6, share, share <= 0.3F ? Theme.RED : share <= 0.6F ? Theme.GOLD : Theme.GREEN);
             Theme.right(g, hp, x + W - 4, y + 12, Theme.TEXT);
         }
@@ -170,7 +170,7 @@ public final class RpgHud {
         int used = 0;
         if (!d.hasIdentity()) {
             String tip = "按 " + key + " 選擇" + (d.getRace().equals(RpgRules.NONE) ? "種族" : d.getPlayerClass().equals(RpgRules.NONE) ? "主職" : "副職專精");
-            Theme.panel(g, 0, 0, Theme.font().width(tip) + 12, 16, 0xC0131722, Theme.GOLD);
+            Theme.panel(g, 0, 0, Theme.width(tip) + 12, 16, 0xC0131722, Theme.GOLD);
             Theme.text(g, tip, 6, 4, Theme.GOLD);
         } else used = drawSelf(g, mc, d, s, d.getStatusPoints(), d.activeBoostMultiplier());
         g.pose().popPose();
@@ -192,18 +192,18 @@ public final class RpgHud {
         face(g, mc.player.getUUID(), x + 4, y + 4, 16);
         String own = "Lv." + d.getLevel();
         Theme.text(g, own, x + 24, y + 4, Theme.GOLD);
-        Theme.text(g, s.className(cls), x + 28 + Theme.font().width(own), y + 4, Theme.BLUE);
+        Theme.text(g, s.className(cls), x + 28 + Theme.width(own), y + 4, Theme.BLUE);
         Theme.right(g, max ? "滿級" : (int) (target * 100) + "%", x + W - 5, y + 4, Theme.TEXT);
         Theme.bar(g, x + 24, y + 15, W - 29, 5, shownProgress, max ? Theme.GOLD : Theme.GREEN);
 
         int ly = y + 27;
         if (points > 0) {
-            g.drawString(Theme.font(), "▲ " + points + " 點可分配 [" + key + "]", x + 2, ly, Theme.GOLD);
+            g.drawString(Theme.font(), Theme.tr("▲ " + points + " 點可分配 [" + key + "]"), x + 2, ly, Theme.GOLD);
             ly += 11;
         }
         if (boost > 1) {
             int left = Math.max(0, d.getBoostTicks(boost) - d.ticksSinceCreated());
-            g.drawString(Theme.font(), "經驗 x" + boost + "  " + RpgFormat.formatTicks(left), x + 2, ly, Theme.GREEN);
+            g.drawString(Theme.font(), Theme.tr("經驗 x" + boost + "  " + RpgFormat.formatTicks(left)), x + 2, ly, Theme.GREEN);
             ly += 11;
         }
         return ly;

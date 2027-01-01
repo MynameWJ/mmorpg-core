@@ -51,20 +51,48 @@ final class Theme {
         g.fill(x + 1, y + 1, x + 1 + fill, y + 2, 0x50FFFFFF);
     }
 
+    private static String language() { return Minecraft.getInstance().getLanguageManager().getSelected(); }
+    /** 換成玩家選的語言。畫字、量寬度之前都要經過這裡。 */
+    static String tr(String s) { return com.mmorpgcore.util.Tr.to(language(), s); }
+    static net.minecraft.network.chat.MutableComponent tr(net.minecraft.network.chat.Component c) { return com.mmorpgcore.util.Tr.to(language(), c); }
+    static net.minecraft.network.chat.MutableComponent lit(String s) { return net.minecraft.network.chat.Component.literal(tr(s)); }
+    static int width(String s) { return font().width(tr(s)); }
+
     static void text(GuiGraphics g, String s, int x, int y, int color) {
+        s = tr(s);
         g.drawString(font(), s, x, y, color, false);
     }
 
     static void center(GuiGraphics g, String s, int cx, int y, int color) {
+        s = tr(s);
         g.drawString(font(), s, cx - font().width(s) / 2, y, color, false);
     }
 
     static void right(GuiGraphics g, String s, int rx, int y, int color) {
+        s = tr(s);
         g.drawString(font(), s, rx - font().width(s), y, color, false);
     }
 
+    /** 放不下就縮小字 (最多縮到七成)，還是放不下才截斷。align：0 靠左、1 置中、2 靠右。 */
+    static void slim(GuiGraphics g, String s, int x, int y, int w, int color, int align) {
+        s = tr(s);
+        int full = font().width(s);
+        float k = full <= w || full == 0 ? 1F : Math.max(0.7F, (float) w / full);
+        if (k < 1F) s = fit(s, (int) Math.ceil(w / k));
+        float left = align == 0 ? x : x - font().width(s) * k / (align == 1 ? 2F : 1F);
+        if (k == 1F) { g.drawString(font(), s, (int) left, y, color, false); return; }
+        g.pose().pushPose();
+        g.pose().translate(left, y + 4 * (1 - k), 0);
+        g.pose().scale(k, k, 1F);
+        g.drawString(font(), s, 0, 0, color, false);
+        g.pose().popPose();
+    }
+    /** 現在是不是中文介面 (設定檔的註解只有中文)。 */
+    static boolean chinese() { return language().startsWith("zh") || language().equals("lzh"); }
+
     /** 太長就截斷並加上「…」。 */
     static String fit(String s, int w) {
+        s = tr(s);
         return font().width(s) <= w ? s : font().plainSubstrByWidth(s, w - font().width("…")) + "…";
     }
 

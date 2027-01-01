@@ -411,7 +411,7 @@ public final class SettingTemplate {
         t.entry("burst_seconds", "5").blank();
         t.comment("其他模組的飾品，有些會在傷害算完之後才再乘幾倍，上面的標準線看不到。戴著這種飾品時，",
                 "一下最後被乘的倍數在 late_boost_free 倍以內不變，超過的部分照 late_boost_power 次方打折 (0 = 完全無效，1 = 不打折)。",
-                "同時有用怪物設定檔 trinket_mods 裡的道具時，改用 late_boost_free_trinket 倍。沒戴其他模組飾品的人不受影響。late_boost_free = 0 表示關閉。");
+                "真的戴著怪物設定檔 full_pain_items 裡的飾品 (七咒戒) 的人，改用 late_boost_free_trinket 倍；只是帶著或戴其他七咒道具不算。沒戴其他模組飾品的人不受影響。late_boost_free = 0 表示關閉。");
         t.entry("late_boost_free", "1.25");
         t.entry("late_boost_free_trinket", "6.0");
         t.entry("late_boost_power", "0.15");
@@ -424,7 +424,23 @@ public final class SettingTemplate {
         t.comment("戰鬥中，其他模組飾品 (含附近隊友的) 每秒最多回最大血量的多少，2 秒一結。0.02 = 2%，0 = 不限制。脫離戰鬥後不限制。",
                 "自然回血、食物、藥水、職業與種族的回血都不算。trinket_heal_exempt = 這些模組的回血不算 (法術模組的治療術)。");
         t.entry("trinket_heal", "0.02");
-        t.entry("trinket_heal_exempt", "[ \"irons_spellbooks\", \"ars_nouveau\" ]").blank();
+        t.entry("trinket_heal_exempt", "[ \"irons_spellbooks\", \"ars_nouveau\" ]");
+        t.comment("飾品一直給的「再生」狀態也算進 trinket_heal (1 = 算，0 = 不算)。自己喝藥水、吃金蘋果得到的再生不受影響。");
+        t.entry("trinket_heal_effects", "1");
+        t.comment("其他模組飾品的減傷與閃避：最近 10 秒內擋掉的，加上戰鬥中補回來的血，再加上飾品讓怪物虛弱少打的，合起來最多抵掉幾成傷害。0.2 = 兩成，0 = 不限制。沒擋的時候額度會存著，存夠了還是能整下閃掉。");
+        t.entry("trinket_guard", "0.2");
+        t.comment("其他模組的飾品把人從死亡救回來時，最多剩幾成血，也不會多給無敵時間。0.1 = 一成，1 = 不限制。不死圖騰不受影響。");
+        t.entry("trinket_revive", "0.1");
+        t.comment("其他模組的飾品給的吸收護盾 (黃心)，最多是最大血量的幾成。0.2 = 兩成，1 = 不限制。自己吃金蘋果得到的不算。");
+        t.entry("trinket_shield", "0.2");
+        t.comment("其他模組的飾品全部加起來，輸出最多變成幾倍 (沒戴 = 1)。攻擊力、攻速、力量與急迫狀態、打中時加傷、追加傷害都乘在一起算。",
+                "上限的前四成照給，之後越加越少，不會超過上限。mob = 一般怪與菁英怪，boss = Boss 與玩家。0 = 關閉，改用上面的 late_boost_free。戴著七咒戒的人照舊。");
+        t.entry("trinket_total_mob", "1.8");
+        t.entry("trinket_total_boss", "1.6");
+        t.comment("怪物與玩家受傷後有 0.5 秒打不出傷害。1 = 其他模組的飾品不能縮短對手的 (近戰)，也不能加長自己的；0 = 照飾品的。");
+        t.entry("trinket_cooldown", "1");
+        t.comment("其他模組的飾品能不能讓「玩家」中虛弱 (扣攻擊力)。0 = 不能，1 = 可以。對怪物一律可以。");
+        t.entry("trinket_weaken_player", "0").blank();
         t.comment("清怪標準線：近戰範圍劍技與其他模組的槍 (含爆炸)，在 burst_seconds 秒內對「所有怪」加起來的傷害超過這條線就打折。",
                 "crowd_formula 填 0 表示關閉；crowd_power = 超過的部分能發揮多少 (0 = 完全無效，1 = 不打折)。",
                 "打最多的那一隻永遠算滿，所以打單隻與 Boss 不變。法術、弓箭與已支援的槍不受影響");
@@ -473,6 +489,8 @@ public final class SettingTemplate {
         t.section("display").blank();
         t.comment("按 Tab 的玩家列表要不要顯示等級和主職");
         t.entry("tab_level", "true").blank();
+        t.comment("玩家第一次進遊戲時送一本冒險手冊 (說明與目標)。弄丟可以用書＋青金石再做，或從 O 面板打開");
+        t.entry("give_handbook", "true").blank();
         t.comment("面板顯示用：下列屬性的數值會以「百分比」顯示，不再顯示一長串小數。",
                 "格式 \"屬性ID, 基準值\"：顯示值 = 數值 / 基準值 x 100%。基準值可省略 (預設 1)。",
                 "例：移動速度原版基礎值 0.1，所以每點 +0.002 會顯示為 +2%；攻擊速度基礎值 4.0。",

@@ -49,7 +49,7 @@ public class ResetStatsItem extends Item {
         RpgSync.sync(sp);
         stack.consume(1, sp);
         level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§6[RPG] §f屬性點已重製！退還 §b" + spent
+        sp.sendSystemMessage(com.mmorpgcore.util.Tr.to(sp, "§6[RPG] §f屬性點已重製！退還 §b" + spent
                 + "§f 點，目前可分配 §b" + data.getStatusPoints() + "§f 點 (按 O 開啟面板)"));
         return InteractionResultHolder.sidedSuccess(stack, false);
     }

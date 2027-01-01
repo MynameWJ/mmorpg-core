@@ -23,7 +23,7 @@ public final class DummyScreen extends PanelScreen {
     private static boolean trinkets() { return ModCompat.isLoaded("curios") || ModCompat.isLoaded("accessories"); }
 
     private DummyScreen(TrainingDummy dummy) {
-        super(Component.literal("訓練假人"));
+        super(Theme.lit("訓練假人"));
         this.dummy = dummy;
     }
 
@@ -49,7 +49,7 @@ public final class DummyScreen extends PanelScreen {
     protected void draw(GuiGraphics g) {
         int mine = minecraft.player.getData(ModAttachments.PLAYER_DATA).getLevel(), lv = pulled > 0 ? pulled : dummy.dummyLevel();
         Theme.text(g, "訓練假人", 10, 9, Theme.GOLD);
-        Theme.right(g, dummy.info().isEmpty() ? "打牠會顯示傷害" : dummy.info(), w - 10, 9, Theme.SUB);
+        Theme.slim(g, dummy.info().isEmpty() ? "打牠會顯示傷害" : dummy.info(), w - 10, 9, w - 24 - Theme.width("訓練假人"), Theme.SUB, 2);
 
         Theme.text(g, "等級", 10, 33, Theme.SUB);
         int[] step = {-10, -1, 1, 10};
@@ -65,15 +65,15 @@ public final class DummyScreen extends PanelScreen {
         Theme.round(g, BAR_X, BAR_Y + 3, BAR_W, 4, Theme.SLOT);
         Theme.round(g, BAR_X, BAR_Y + 3, Math.max(1, knob - BAR_X), 4, Theme.BLUE);
         Theme.round(g, knob - 3, BAR_Y, 6, 10, pulled > 0 || onBar(mx, my) ? Theme.TEXT : Theme.SUB);
-        if (onBar(mx, my)) tooltip = List.of(Component.literal("拖動調整等級，" + TrainingDummy.MIN_LEVEL + "～" + TrainingDummy.MAX_LEVEL + " 級"));
+        if (onBar(mx, my)) tooltip = List.of(Theme.lit("拖動調整等級，" + TrainingDummy.MIN_LEVEL + "～" + TrainingDummy.MAX_LEVEL + " 級"));
 
         int y = 72;
         if (trinkets()) {
             Theme.text(g, "類型", 10, y + 5, Theme.SUB);
             button(g, "normal", "一般怪", 42, y, 113, 18, true, dummy.boss() ? Theme.PANEL_HI : Theme.GOLD, () -> send(DummyPayload.BOSS, 0));
             button(g, "boss", "Boss", 157, y, 113, 18, true, dummy.boss() ? Theme.GOLD : Theme.PANEL_HI, () -> send(DummyPayload.BOSS, 1));
-            if (over(42, y, 113, 18)) tooltip = List.of(Component.literal(OverviewText.admin() ? "照打一般怪與菁英怪的規則算，飾品傷害打折比較少" : "當成一般怪打"));
-            if (over(157, y, 113, 18)) tooltip = List.of(Component.literal(OverviewText.admin() ? "照打 Boss 的規則算，飾品傷害打折比較多" : "當成 Boss 打"));
+            if (over(42, y, 113, 18)) tooltip = List.of(Theme.lit(OverviewText.admin() ? "照打一般怪與菁英怪的規則算，飾品傷害打折比較少" : "當成一般怪打"));
+            if (over(157, y, 113, 18)) tooltip = List.of(Theme.lit(OverviewText.admin() ? "照打 Boss 的規則算，飾品傷害打折比較多" : "當成 Boss 打"));
             y += 24;
         }
         Theme.text(g, "裝備", 10, y + 5, Theme.SUB);
@@ -83,13 +83,13 @@ public final class DummyScreen extends PanelScreen {
         }
 
         String note = lv > mine ? "牠比你高 " + (lv - mine) + " 級，你的傷害會被等級壓制" : "等級沒有比你高，不會被壓制";
-        Theme.text(g, note, 10, y + 28, lv > mine ? Theme.RED : Theme.GREEN);
-        Theme.text(g, "不給經驗與熟練度，也不算進隊伍傷害", 10, y + 42, Theme.DIM);
+        Theme.slim(g, note, 10, y + 28, w - 20, lv > mine ? Theme.RED : Theme.GREEN, 0);
+        Theme.slim(g, "不給經驗與熟練度，也不算進隊伍傷害", 10, y + 42, w - 20, Theme.DIM, 0);
 
         button(g, "reset", "傷害歸零", 10, y + 62, 84, 18, true, Theme.BORDER, () -> send(DummyPayload.RESET, 0));
         button(g, "pickup", "收回", 98, y + 62, 84, 18, true, Theme.RED, () -> { send(DummyPayload.PICK_UP, 0); onClose(); });
         button(g, "close", "完成", 186, y + 62, 84, 18, true, Theme.GREEN, this::onClose);
-        if (over(98, y + 62, 84, 18)) tooltip = List.of(Component.literal("變回道具放進背包，也可以空手蹲下右鍵"));
+        if (over(98, y + 62, 84, 18)) tooltip = List.of(Theme.lit("變回道具放進背包，也可以空手蹲下右鍵"));
     }
 
     // ------------------------------------------------------------------ 等級條

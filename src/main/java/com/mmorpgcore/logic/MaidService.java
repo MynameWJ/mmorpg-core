@@ -92,8 +92,8 @@ public final class MaidService {
         refresh(maid);
         maid.level().playSound(null, maid.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.NEUTRAL, 0.6F, 1.4F);
         if (maid instanceof OwnableEntity pet && pet.getOwner() instanceof ServerPlayer owner) {
-            owner.sendSystemMessage(Component.literal("§6[RPG] §d").append(maid.getDisplayName())
-                    .append(Component.literal(" §f升級了！現在是 §aLv." + d.getLevel())));
+            owner.sendSystemMessage(com.mmorpgcore.util.Tr.to(owner, "§6[RPG] §d").append(maid.getDisplayName())
+                    .append(com.mmorpgcore.util.Tr.to(owner, " §f升級了！現在是 §aLv." + d.getLevel())));
         }
     }
 

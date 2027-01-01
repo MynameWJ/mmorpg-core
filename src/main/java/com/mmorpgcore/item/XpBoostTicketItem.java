@@ -51,7 +51,7 @@ public class XpBoostTicketItem extends Item {
         level.playSound(null, sp.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
 
         int active = data.activeBoostMultiplier();
-        sp.sendSystemMessage(Component.literal("§6[RPG] §f已使用 §ax" + multiplier + " 經驗加倍券§f，+30 分鐘 (x"
+        sp.sendSystemMessage(com.mmorpgcore.util.Tr.to(sp, "§6[RPG] §f已使用 §ax" + multiplier + " 經驗加倍券§f，+30 分鐘 (x"
                 + multiplier + " 累積 §e" + RpgFormat.formatTicks(data.getBoostTicks(multiplier)) + "§f"
                 + (active != multiplier ? "，目前生效倍率 x" + active + "，此倍率排隊等待" : "") + ")"));
         RpgSync.sync(sp);

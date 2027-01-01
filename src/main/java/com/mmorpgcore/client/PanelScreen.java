@@ -92,7 +92,7 @@ abstract class PanelScreen extends Screen {
 
         if (tooltip != null && !tooltip.isEmpty()) {
             List<FormattedCharSequence> lines = new ArrayList<>();
-            for (Component c : tooltip) lines.addAll(this.font.split(c, 220));
+            for (Component c : tooltip) lines.addAll(this.font.split(Theme.tr(c), 220));
             g.renderTooltip(this.font, lines, mouseX, mouseY);
         }
     }
@@ -107,7 +107,7 @@ abstract class PanelScreen extends Screen {
         boolean hov = active && over(x, y, bw, bh);
         Theme.panel(g, x, y, bw, bh, hov ? Theme.BORDER : Theme.PANEL_HI,
                 active ? (hov ? Theme.TEXT : accent) : Theme.PANEL_HI);
-        Theme.center(g, label, x + bw / 2, y + (bh - 8) / 2, active ? Theme.TEXT : Theme.DIM);
+        Theme.slim(g, label, x + bw / 2, y + (bh - 8) / 2, bw - 4, active ? Theme.TEXT : Theme.DIM, 1);
         if (active) hits.add(new Hit(id, x, y, bw, bh, action));
     }
 

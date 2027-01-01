@@ -31,7 +31,7 @@ public final class BoostEventHandlers {
                 msg += "，改為生效 §ax" + next + "§f (剩餘 §e"
                         + RpgFormat.formatTicks(data.getBoostTicks(next)) + "§f)";
             }
-            player.sendSystemMessage(Component.literal(msg));
+            player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, msg));
             RpgSync.sync(player);
         } else if (player.tickCount % 100 == 0) {
             RpgSync.sync(player);

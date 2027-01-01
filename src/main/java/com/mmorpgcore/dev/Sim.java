@@ -90,7 +90,7 @@ public final class Sim {
         Arena arena;
         double dealt, taken, healed, guarded, lowest = 1;
         final List<Double> hits = new ArrayList<>(); // 死前每一下掉多少血
-        int diedAt = -1, nextUse, shots;
+        int diedAt = -1, nextUse, shots, struck = -99;
         /** 打法：0 一般、1 站定不動對打、2 拉打 (打一下退一下、遠程保持距離)。 */
         int style;
         boolean poor; // 運氣差的法師：只有兩個普通法術，等級也低
@@ -202,7 +202,7 @@ public final class Sim {
                 v.taken += d.getNewDamage();
                 if (v.diedAt < 0 && (d.getSource().getEntity() instanceof Mob || d.getSource().getEntity() instanceof ServerPlayer o && o != v.p)) v.hits.add((double) d.getNewDamage());
             }
-            if (System.getenv("SIMDMG") != null && v == null) out(f("傷害\t%d\t%s\t%.1f\t%s\t人 %s\t直接 %s", server.getTickCount(), d.getEntity().getType().toShortString(), d.getNewDamage(), d.getSource().typeHolder().unwrapKey().map(k -> k.location().toString()).orElse("?"), d.getSource().getEntity() == null ? "-" : d.getSource().getEntity().getType().toShortString(), d.getSource().getDirectEntity() == null ? "-" : d.getSource().getDirectEntity().getType().toShortString()));
+            if (System.getenv("SIMDMG") != null) out(f("傷害\t%d\t%s\t%.1f\t%s\t人 %s\t直接 %s", server.getTickCount(), d.getEntity().getType().toShortString(), d.getNewDamage(), d.getSource().typeHolder().unwrapKey().map(k -> k.location().toString()).orElse("?"), d.getSource().getEntity() == null ? "-" : d.getSource().getEntity().getType().toShortString(), d.getSource().getDirectEntity() == null ? "-" : d.getSource().getDirectEntity().getType().toShortString()));
             Entity by = d.getSource().getEntity();
             if (by != null && com.mmorpgcore.util.ModCompat.isLoaded(com.mmorpgcore.util.ModCompat.IRONS_SPELLBOOKS)) by = SimMods.summoner(by); // 召喚物的傷害算主人的
             Bot a = by == null ? null : BY_ID.get(by.getUUID());
@@ -527,12 +527,12 @@ public final class Sim {
         double speed = b.p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) * 2.8;
         if (b.style == 2 && b.p.getAttackStrengthScale(0) < 0.85) { if (gap(b, m) < 5) walk(b, b.p.position().scale(2).subtract(m.position()), speed); } // 冷卻時退開，快好了再上
         else if (gap(b, m) > 2.6) walk(b, m.position(), speed);
-        boolean strike = b.p.getAttackStrengthScale(0) >= 1 && gap(b, m) <= 3.0;
+        boolean strike = b.p.getAttackStrengthScale(0) >= 1 && gap(b, m) <= 3.0 && (m.invulnerableTime <= 10 || b.arena.bots.size() == 1 && b.arena.time - b.struck >= 10); // 怪還紅著時不揮；中毒、凋零讓怪一直閃紅時，真人還是會照自己的節奏揮
         if (b.shield) { // 揮刀的那一刻放下盾牌
             if (strike) b.p.stopUsingItem();
             else if (!b.p.isUsingItem()) b.p.startUsingItem(InteractionHand.OFF_HAND);
         }
-        if (strike) b.p.attack(m);
+        if (strike) { double was = b.dealt; if (System.getenv("SIMDMG") != null) out(f("按\t%d\t怪無敵%d", server.getTickCount(), m.invulnerableTime)); b.p.attack(m); if (b.dealt > was) b.struck = b.arena.time; }
     }
 
     static void archer(Bot b) {

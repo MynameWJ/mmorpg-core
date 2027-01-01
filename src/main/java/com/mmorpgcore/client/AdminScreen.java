@@ -88,7 +88,7 @@ public final class AdminScreen extends PanelScreen {
     private Consumer<String> commit;
 
     private AdminScreen(AdminConfigPayload data) {
-        super(Component.literal("RPG 管理"));
+        super(Theme.lit("RPG 管理"));
         load(data);
     }
 
@@ -206,7 +206,7 @@ public final class AdminScreen extends PanelScreen {
             boolean on = p == page;
             Theme.panel(g, PAD, y, sw, bh, on || over(PAD, y, sw, bh) ? Theme.PANEL_HI : Theme.PANEL, on ? Theme.GOLD : Theme.BORDER);
             String title = p != Page.GUN_MAID ? p.title : !maid() ? "槍械" : !gun() ? "女僕" : p.title;
-            Theme.text(g, title, PAD + 7, y + (bh - 8) / 2, on ? Theme.GOLD : Theme.TEXT);
+            Theme.slim(g, title, PAD + 7, y + (bh - 8) / 2, sw - 10, on ? Theme.GOLD : Theme.TEXT, 0);
             hits.add(new Hit("page_" + p.name(), PAD, y, sw, bh, () -> open(p)));
         }
 
@@ -239,7 +239,7 @@ public final class AdminScreen extends PanelScreen {
 
         int n = pending.size();
         String hint = !status.isEmpty() ? status : n > 0 ? "§e" + n + " 項尚未套用" : "§7點數值可直接輸入，Shift + 按鈕 x10";
-        Theme.text(g, Theme.fit(hint, rw - 112), x + 2, footer + 4, Theme.TEXT);
+        Theme.slim(g, hint, x + 2, footer + 4, rw - 112, Theme.TEXT, 0);
         button(g, "revert", "取消修改", x + rw - 106, footer, 52, 16, n > 0, Theme.BORDER, () -> {
             stopEdit(false);
             pending.clear();
@@ -268,7 +268,7 @@ public final class AdminScreen extends PanelScreen {
     private static boolean maid() { return ModCompat.isLoaded(ModCompat.MAID); }
 
     private int intro(GuiGraphics g, String text, int x, int y) {
-        Theme.text(g, Theme.fit(text, w - x - PAD * 2), x, y, Theme.SUB);
+        Theme.slim(g, text, x, y, w - x - PAD * 2, Theme.SUB, 0);
         return y + 13;
     }
 
@@ -364,6 +364,7 @@ public final class AdminScreen extends PanelScreen {
                 num(false, "stat_points", "damage_soft", "單一屬性幾點後傷害打折", "10"),
                 pct(false, "stat_points", "damage_soft_rate", "打折後算幾成", "0.05"),
                 of(false, "display", "tab_level", "Tab 列表顯示等級職業", Type.BOOL),
+                of(false, "display", "give_handbook", "第一次進遊戲送冒險手冊", Type.BOOL),
                 of(false, "general", "class_mode", "職業模式", Type.MODE));
     }
 
@@ -422,12 +423,20 @@ public final class AdminScreen extends PanelScreen {
                 of(false, "gear", "burst_formula", "每秒傷害標準線", Type.TEXT),
                 num(false, "gear", "burst_seconds", "標準線算幾秒 (0 = 關閉)", "1"),
                 num(false, "gear", "late_boost_free", "打 Boss：飾品最多幾倍不打折 (0 = 關閉)", "0.05"),
-                num(false, "gear", "late_boost_free_trinket", "同上，有用七咒類道具時", "0.5"),
+                num(false, "gear", "late_boost_free_trinket", "同上，戴著七咒戒的人", "0.5"),
                 num(false, "gear", "late_health_free", "其他模組飾品血量最多幾倍不打折", "0.1"),
                 num(false, "gear", "late_boost_power", "飾品超過倍數發揮程度", "0.05"),
                 num(false, "gear", "late_boost_free_mob", "打一般怪：飾品最多幾倍不打折 (0 = 關閉)", "0.5"),
                 num(false, "gear", "late_extra_least", "飾品追加傷害用完額度時，主攻擊至少剩幾倍", "0.05"),
                 num(false, "gear", "trinket_heal", "戰鬥中飾品每秒最多回血 (0 = 不限)", "0.005"),
+                num(false, "gear", "trinket_heal_effects", "飾品給的再生也算回血 (1 = 算)", "1"),
+                num(false, "gear", "trinket_total_mob", "飾品總輸出最多幾倍：一般怪 (0 = 關閉)", "0.1"),
+                num(false, "gear", "trinket_total_boss", "飾品總輸出最多幾倍：Boss、玩家 (0 = 關閉)", "0.1"),
+                num(false, "gear", "trinket_guard", "飾品減傷、閃避、補血最多抵幾成 (0 = 不限)", "0.05"),
+                num(false, "gear", "trinket_revive", "飾品救命後最多剩幾成血 (1 = 不限)", "0.05"),
+                num(false, "gear", "trinket_shield", "飾品護盾最多幾成血量 (1 = 不限)", "0.05"),
+                num(false, "gear", "trinket_weaken_player", "飾品能讓玩家虛弱 (0 = 不能)", "1"),
+                num(false, "gear", "trinket_cooldown", "飾品不能縮短無敵時間 (1 = 開)", "1"),
                 of(false, "gear", "crowd_formula", "清怪標準線 (0 = 關閉)", Type.TEXT),
                 num(false, "gear", "crowd_power", "清怪超過線發揮程度", "0.05"),
                 num(false, "gear", "excess_power", "防具超過發揮程度", "0.05"),
@@ -470,7 +479,7 @@ public final class AdminScreen extends PanelScreen {
         return switch (key) {
             case "fixed_damage_share", "late_boost_free_trinket", "trinket_mods", "full_pain_items" ->
                     current[1].getStringList("difficulty", "trinket_mods", com.mmorpgcore.config.RpgMobSetting.DEFAULT_TRINKETS).stream().anyMatch(ModCompat::isLoaded);
-            case "late_boost_free", "late_health_free", "late_boost_power", "late_boost_free_mob", "late_extra_least", "trinket_heal" -> ModCompat.isLoaded("curios") || ModCompat.isLoaded("accessories");
+            case "late_boost_free", "late_health_free", "late_boost_power", "late_boost_free_mob", "late_extra_least", "trinket_heal", "trinket_heal_effects", "trinket_guard", "trinket_revive", "trinket_shield", "trinket_cooldown", "trinket_total_mob", "trinket_total_boss", "trinket_weaken_player" -> ModCompat.isLoaded("curios") || ModCompat.isLoaded("accessories");
             default -> true;
         };
     }
@@ -501,7 +510,7 @@ public final class AdminScreen extends PanelScreen {
             Theme.round(g, x - 2, y, rw + 2, ROW_H - 1, 0x30FFFFFF);
             if (mx < cx) tooltip = help(r);
         }
-        Theme.text(g, Theme.fit(r.label, cx - x - 4), x, y + 5, changed ? Theme.GOLD : Theme.TEXT);
+        Theme.slim(g, r.label, x, y + 5, cx - x - 4, changed ? Theme.GOLD : Theme.TEXT, 0);
         switch (r.type) {
             case BOOL -> {
                 boolean on = raw(r.mob, r.section, r.key).equals("true");
@@ -532,7 +541,7 @@ public final class AdminScreen extends PanelScreen {
             stopEdit(false);
             put(r.mob, r.section, r.key, flat(def));
         });
-        if (visible && over(cx + cw + 2, y + 1, 14, 16)) tooltip = List.of(Component.literal("還原預設值：" + unquote(flat(def))));
+        if (visible && over(cx + cw + 2, y + 1, 14, 16)) tooltip = List.of(Theme.lit("還原預設值：" + unquote(flat(def))));
     }
 
     private static boolean same(String a, String b) {
@@ -556,12 +565,12 @@ public final class AdminScreen extends PanelScreen {
 
     private List<Component> help(Row r) {
         List<Component> out = new ArrayList<>();
-        out.add(Component.literal("§6" + r.label));
+        out.add(Theme.lit("§6" + r.label));
         String doc = docs.get(r.mob ? 1 : 0).getOrDefault(r.section + "|" + r.key, "");
-        for (String line : doc.split("\n")) {
-            if (!line.isBlank()) out.add(Component.literal("§7" + line.trim()));
+        if (Theme.chinese()) for (String line : doc.split("\n")) { // 設定檔註解只有中文
+            if (!line.isBlank()) out.add(Theme.lit("§7" + line.trim()));
         }
-        out.add(Component.literal("§8[" + r.section + "] " + r.key));
+        out.add(Theme.lit("§8[" + r.section + "] " + r.key));
         return out;
     }
 
@@ -599,14 +608,14 @@ public final class AdminScreen extends PanelScreen {
         list.add(num(true, "general", "max_level", "怪物最高等級", "1"));
         list.add(of(true, "general", "enabled", "啟用怪物等級", Type.BOOL));
         list.add(of(true, "general", "show_level_name", "頭頂顯示等級", Type.BOOL));
-        Theme.text(g, Theme.fit(text, rw), x, y + 35, Theme.GREEN);
+        Theme.slim(g, text, x, y + 35, rw, Theme.GREEN, 0);
         rows(g, list, x, y + 47, rw, y + ch);
     }
 
     private void card(GuiGraphics g, String id, String title, String sub, int x, int y, int cw, boolean on, String value) {
         Theme.panel(g, x, y, cw, 30, on || over(x, y, cw, 30) ? Theme.PANEL_HI : Theme.SLOT, on ? Theme.GOLD : Theme.BORDER);
         Theme.center(g, title, x + cw / 2, y + 5, on ? Theme.GOLD : Theme.TEXT);
-        Theme.center(g, Theme.fit(sub, cw - 6), x + cw / 2, y + 17, Theme.SUB);
+        Theme.slim(g, sub, x + cw / 2, y + 17, cw - 6, Theme.SUB, 1);
         hits.add(new Hit(id, x, y, cw, 30, () -> {
             stopEdit(true);
             scroll = 0;
@@ -717,7 +726,7 @@ public final class AdminScreen extends PanelScreen {
                 Theme.text(g, "新增能力", x, ry + 5, Theme.SUB);
                 field(g, "stats_add", "", x + 48, ry + 1, right - x - 64, 16, visible, t -> addEffect(section, t), null);
                 if (visible && over(x, ry, rw, ROW_H)) {
-                    tooltip = List.of(Component.literal("格式：屬性ID, 數值"), Component.literal("§7例：minecraft:generic.luck, 0.1"));
+                    tooltip = List.of(Theme.lit("格式：屬性ID, 數值"), Theme.lit("§7例：minecraft:generic.luck, 0.1"));
                 }
                 continue;
             }
@@ -727,8 +736,8 @@ public final class AdminScreen extends PanelScreen {
             double unitScale = scale > 0.0 ? scale : 1.0;
             String end = scale > 0.0 ? "%" : "";
             boolean changed = index >= def.size() || !sameEffect(def.get(index), e);
-            Theme.text(g, Theme.fit(EffectText.name(e), valX - x - 4), x, ry + 5, changed ? Theme.GOLD : Theme.TEXT);
-            if (visible && over(x, ry, valX - x, ROW_H)) tooltip = List.of(Component.literal(EffectText.name(e)), Component.literal("§8" + e.attributeId()));
+            Theme.slim(g, EffectText.name(e), x, ry + 5, valX - x - 4, changed ? Theme.GOLD : Theme.TEXT, 0);
+            if (visible && over(x, ry, valX - x, ROW_H)) tooltip = List.of(Theme.lit(EffectText.name(e)), Theme.lit("§8" + e.attributeId()));
             String key = "eff|" + section + "|" + index;
             double step = Math.pow(10, Math.floor(Math.log10(Math.max(1.0E-6, Math.abs(e.amount()) * 1.0001)) - 0.3)) / 2; // 約 1/10
             button(g, key + "-", "-", valX, ry + 1, 16, 16, visible, Theme.BORDER, () -> {
@@ -750,7 +759,7 @@ public final class AdminScreen extends PanelScreen {
                     if (v != null) setEffect(section, index, null, v <= 0 ? Double.valueOf(Double.NaN) : Double.valueOf(v / unitScale));
                 }
             }, null);
-            if (visible && over(capX, ry + 1, 58, 16)) tooltip = List.of(Component.literal("點再多也不會超過這個值"), Component.literal("§7填 0 或「無」= 不限制"));
+            if (visible && over(capX, ry + 1, 58, 16)) tooltip = List.of(Theme.lit("點再多也不會超過這個值"), Theme.lit("§7填 0 或「無」= 不限制"));
             if (!changed || index >= def.size()) continue;
             button(g, key + "~", "↺", right - 14, ry + 1, 14, 16, visible, Theme.BORDER, () -> {
                 stopEdit(false);
@@ -758,7 +767,7 @@ public final class AdminScreen extends PanelScreen {
                 next.set(index, def.get(index));
                 setEffects(section, next);
             });
-            if (visible && over(right - 14, ry + 1, 14, 16)) tooltip = List.of(Component.literal("還原預設值"));
+            if (visible && over(right - 14, ry + 1, 14, 16)) tooltip = List.of(Theme.lit("還原預設值"));
         }
         g.disableScissor();
     }
@@ -857,8 +866,8 @@ public final class AdminScreen extends PanelScreen {
             String now = !raw(true, "mob_enabled", id).equals("true") ? "off" : normal.contains(id) ? "normal"
                     : elite.contains(id) ? "elite" : boss.contains(id) || bossTag(id) ? "boss" : "normal";
             int bx = x + rw - 6 - 4 * 32;
-            Theme.text(g, Theme.fit(mobName(id), bx - x - 4), x, ry + 5, now.equals("off") ? Theme.DIM : Theme.TEXT);
-            if (visible && over(x, ry, bx - x, ROW_H)) tooltip = List.of(Component.literal(mobName(id)), Component.literal("§7" + id));
+            Theme.slim(g, mobName(id), x, ry + 5, bx - x - 4, now.equals("off") ? Theme.DIM : Theme.TEXT, 0);
+            if (visible && over(x, ry, bx - x, ROW_H)) tooltip = List.of(Theme.lit(mobName(id)), Theme.lit("§7" + id));
             for (int k = 0; k < 4; k++) {
                 String tier = keys[k];
                 int tx = bx + k * 32;
@@ -907,7 +916,7 @@ public final class AdminScreen extends PanelScreen {
                     confirmReset = !confirmReset;
                 });
         if (over(last, ny, cw, 18)) {
-            tooltip = List.of(Component.literal("§c清空種族、職業、配點與美食圖鑑"), Component.literal("§7點數會退還"));
+            tooltip = List.of(Theme.lit("§c清空種族、職業、配點與美食圖鑑"), Theme.lit("§7點數會退還"));
         }
         if (!maid()) return;
         ny += 28;
@@ -968,7 +977,7 @@ public final class AdminScreen extends PanelScreen {
             allSection = "";
             scroll = 0;
         });
-        Theme.text(g, Theme.fit("[" + allSection + "]", rw - 192), x + 138, y + 4, Theme.GOLD);
+        Theme.slim(g, "[" + allSection + "]", x + 138, y + 4, rw - 192, Theme.GOLD, 0);
         List<Row> list = new ArrayList<>();
         f.section(allSection).forEach((k, v) -> {
             if (!k.equals("balance_version")) list.add(guess(k, v.trim()));
@@ -1036,7 +1045,7 @@ public final class AdminScreen extends PanelScreen {
                 ticket = id;
             }));
         }
-        Theme.text(g, Theme.fit(stack("mmorpgcore:" + ticket).getHoverName().getString(), rw - 156), x + 154, y + 7, Theme.GOLD);
+        Theme.slim(g, stack("mmorpgcore:" + ticket).getHoverName().getString(), x + 154, y + 7, rw - 156, Theme.GOLD, 0);
 
         String sec = "item." + ticket;
         int half = (rw - 8) / 2;
@@ -1060,8 +1069,8 @@ public final class AdminScreen extends PanelScreen {
             ItemStack st = stack(slots.get(i));
             if (!st.isEmpty()) Theme.item(g, st, sx + 1, sy + 1, 1);
             if (hov) {
-                tooltip = List.of(st.isEmpty() ? Component.literal("空格") : st.getHoverName(),
-                        Component.literal("§7點一下放入右邊選的材料，再點一次清空"));
+                tooltip = List.of(st.isEmpty() ? Theme.lit("空格") : st.getHoverName(),
+                        Theme.lit("§7點一下放入右邊選的材料，再點一次清空"));
             }
             hits.add(new Hit("slot_" + i, sx, sy, 19, 19, () -> {
                 List<String> next = recipe();
@@ -1098,7 +1107,7 @@ public final class AdminScreen extends PanelScreen {
             ItemStack st = new ItemStack(items.get(i));
             Theme.item(g, st, cx + 1, cy + 1, 1);
             if (hh <= 0) continue;
-            if (hov) tooltip = List.of(st.getHoverName(), Component.literal("§8" + id));
+            if (hov) tooltip = List.of(st.getHoverName(), Theme.lit("§8" + id));
             hits.add(new Hit("mat_" + id, cx, hy, cell - 1, hh, () -> brush = id));
         }
         g.disableScissor();
@@ -1142,7 +1151,7 @@ public final class AdminScreen extends PanelScreen {
             box.render(g, mx, my, 0);
             return;
         }
-        Theme.text(g, Theme.fit(value, fw - 8), x + 4, y + 4, active ? Theme.TEXT : Theme.DIM);
+        Theme.slim(g, value, x + 4, y + 4, fw - 8, active ? Theme.TEXT : Theme.DIM, 0);
         if (active) hits.add(new Hit(id, x, y, fw, fh, () -> edit(id, value, onCommit, onType)));
     }
 

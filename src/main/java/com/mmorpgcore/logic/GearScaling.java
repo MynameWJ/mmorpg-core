@@ -42,6 +42,11 @@ public final class GearScaling {
 
     /** 武器超過等級時的傷害倍率。呼叫前要先排除槍械與法術。original = 還沒扣護甲的傷害。 */
     public static double weaponFactor(LivingEntity attacker, int level, DamageSource source, LivingEntity victim, double original) {
+        return weaponFactor(attacker, level, source, victim, original, withoutOwn(attacker, Attributes.ATTACK_DAMAGE), withoutOwn(attacker, Attributes.ATTACK_SPEED));
+    }
+
+    /** 同上，但自己指定攻擊力與攻速 (算「沒戴飾品時會打幾折」用)。 */
+    static double weaponFactor(LivingEntity attacker, int level, DamageSource source, LivingEntity victim, double original, double attack, double speed) {
         RpgSetting s = RpgSetting.get();
         if (source.getDirectEntity() instanceof Projectile) {
             return original <= 0.0 ? 1.0 : s.limitBow(original, level) / original;
@@ -50,9 +55,9 @@ public final class GearScaling {
         if (!source.is(DamageTypes.PLAYER_ATTACK) && !source.is(DamageTypes.MOB_ATTACK) && !source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
                 && !(attacker instanceof net.minecraft.server.level.ServerPlayer p && com.mmorpgcore.event.RpgEventHandlers.ownType(source, p))) return 1.0;
         double power = EnchantmentHelper.modifyDamage(server, attacker.getWeaponItem(), victim, source,
-                (float) withoutOwn(attacker, Attributes.ATTACK_DAMAGE));
+                (float) attack);
         // 慢的武器單下比較痛是正常的；怪物受傷後有無敵時間，所以攻速超過 2 不再加算
-        if (attacker instanceof Player) power *= Math.min(2.0, withoutOwn(attacker, Attributes.ATTACK_SPEED)) / 1.6;
+        if (attacker instanceof Player) power *= Math.min(2.0, speed) / 1.6;
         return power <= 0.0 ? 1.0 : s.limitWeapon(power, level) / power;
     }
 

@@ -109,7 +109,7 @@ public final class RpgSetting {
     private Expr dishExpr;
     private List<String> chefMods = List.of(), chefCookware = List.of();
     private List<String> dishExtra = List.of(), dishExclude = List.of();
-    private boolean tabLevel;
+    private boolean tabLevel, giveHandbook;
 
     /** 會被「單一屬性超過 100 點減半」影響的效果。 */
     private static final Set<String> SOFT_EFFECTS = Set.of("mmorpgcore:melee_damage", "mmorpgcore:ranged_damage", "mmorpgcore:magic_damage", "mmorpgcore:gun_damage");
@@ -219,7 +219,8 @@ public final class RpgSetting {
     private double gearWeaponExcess, crowdPower;
     private Expr gearBurst, gearCrowd;
     private int burstTicks;
-    private double lateFree = 1.25, lateFreeTrinket = 6.0, latePower = 0.15, lateHealth = 1.3, trinketHeal = 0.02, lateLeast = 0.05;
+    private double lateFree = 1.25, lateFreeTrinket = 6.0, latePower = 0.15, lateHealth = 1.3, trinketHeal = 0.02, lateLeast = 0.05, trinketGuard = 0.2, trinketRevive = 0.1, trinketShield = 0.2, trinketTotalMob = 1.8, trinketTotalBoss = 1.6;
+    private boolean trinketWeaken, trinketCooldown = true, trinketHealEffects = true;
     private double lateFreeMob = 2.0;
     private List<String> trinketHealExempt = List.of();
     private Expr gearSpell;
@@ -332,6 +333,7 @@ public final class RpgSetting {
         s.damageSoft = Math.max(0.0, f.getDouble("stat_points", "damage_soft", 100.0));
         s.damageSoftRate = Math.max(0.0, Math.min(1.0, f.getDouble("stat_points", "damage_soft_rate", 0.5)));
         s.tabLevel = f.getBool("display", "tab_level", true);
+        s.giveHandbook = f.getBool("display", "give_handbook", true);
 
         s.partyEnabled = f.getBool("party", "enabled", true);
         s.partyFriendlyFire = f.getBool("party", "friendly_fire", false);
@@ -444,6 +446,14 @@ public final class RpgSetting {
         s.lateFree = Math.max(0.0, f.getDouble("gear", "late_boost_free", 1.25));
         s.lateFreeMob = Math.max(0.0, f.getDouble("gear", "late_boost_free_mob", 2.0));
         s.trinketHeal = Math.max(0.0, f.getDouble("gear", "trinket_heal", 0.02));
+        s.trinketGuard = Math.max(0.0, Math.min(1.0, f.getDouble("gear", "trinket_guard", 0.2)));
+        s.trinketRevive = Math.max(0.0, Math.min(1.0, f.getDouble("gear", "trinket_revive", 0.1)));
+        s.trinketShield = Math.max(0.0, Math.min(1.0, f.getDouble("gear", "trinket_shield", 0.2)));
+        s.trinketTotalMob = Math.max(0.0, f.getDouble("gear", "trinket_total_mob", 1.8));
+        s.trinketTotalBoss = Math.max(0.0, f.getDouble("gear", "trinket_total_boss", 1.6));
+        s.trinketWeaken = f.getDouble("gear", "trinket_weaken_player", 0) > 0;
+        s.trinketCooldown = f.getDouble("gear", "trinket_cooldown", 1) > 0;
+        s.trinketHealEffects = f.getDouble("gear", "trinket_heal_effects", 1) > 0;
         s.trinketHealExempt = List.copyOf(f.getStringList("gear", "trinket_heal_exempt", List.of("irons_spellbooks", "ars_nouveau")));
         s.lateFreeTrinket = Math.max(0.0, f.getDouble("gear", "late_boost_free_trinket", 6.0));
         s.lateHealth = Math.max(0.0, f.getDouble("gear", "late_health_free", 1.3));
@@ -699,6 +709,8 @@ public final class RpgSetting {
     public double ability(String key) { return ability.getOrDefault(key, 0.0); }
     public double life(String key) { return lifeValues.getOrDefault(key, 0.0); }
     public boolean tabLevel() { return tabLevel; }
+    /** 第一次進遊戲送一本冒險手冊。 */
+    public boolean giveHandbook() { return giveHandbook; }
 
     public JobDef job(String id) { return jobs.get(id); }
     public String jobName(String id) {
@@ -924,6 +936,24 @@ public final class RpgSetting {
 
     /** 戰鬥中，其他模組飾品每秒最多回最大血量的幾分之幾。0 = 不限制。 */
     public double trinketHeal() { return trinketHeal; }
+    /** 飾品的總倍數上限。0 = 關閉，改用 late_boost_* 的舊算法。 */
+    public double trinketTotal(boolean boss) { return boss ? trinketTotalBoss : trinketTotalMob; }
+    /** 全部飾品加起來讓你變成 times 倍 (沒戴 = 1)：上限的前四成照給，之後越加越少，永遠不超過上限。 */
+    public double limitTotal(double times, boolean boss) {
+        double most = trinketTotal(boss), free = 1.0 + (most - 1.0) * 0.4;
+        return most <= 1.0 ? Math.min(times, 1.0) : times <= free ? times : free + (most - free) * (1.0 - Math.exp((free - times) / (most - free)));
+    }
+    /** 飾品給的再生狀態也算進上面的回血上限。 */
+    public boolean trinketHealEffects() { return trinketHealEffects; }
+    /** 最近 10 秒內，其他模組飾品的減傷與閃避加起來最多擋幾成。0 = 不限制。 */
+    public double trinketGuard() { return trinketGuard; }
+    /** 飾品把人從死亡救回來時，最多剩幾成血。1 = 不限制。 */
+    public double trinketRevive() { return trinketRevive; }
+    /** 飾品給的吸收護盾最多是最大血量的幾成。1 = 不限制。 */
+    public double trinketShield() { return trinketShield; }
+    /** 其他模組的飾品不能縮短對手受傷後的無敵時間。 */
+    public boolean trinketWeaken() { return trinketWeaken; }
+    public boolean trinketCooldown() { return trinketCooldown; }
     public List<String> trinketHealExempt() { return trinketHealExempt; }
 
     /** 其他模組飾品加的最大血量是幾倍：free 倍以內不變，超過的部分照同一個次方打折。free 填 0 = 關閉。 */

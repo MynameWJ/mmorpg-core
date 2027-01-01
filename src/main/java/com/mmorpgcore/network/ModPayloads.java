@@ -132,17 +132,17 @@ public final class ModPayloads {
             if (RpgRules.NONE.equals(data.getRace()) && RpgRules.isValidRace(payload.race())) {
                 data.setRace(payload.race());
                 changed = true;
-                player.sendSystemMessage(Component.literal("§6[RPG] §f種族：§a" + s.raceName(payload.race())));
+                player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f種族：§a" + s.raceName(payload.race())));
             }
             if (RpgRules.NONE.equals(data.getPlayerClass()) && RpgRules.isValidClass(payload.playerClass()) && s.isActiveClass(payload.playerClass())) {
                 data.setPlayerClass(payload.playerClass());
                 changed = true;
-                player.sendSystemMessage(Component.literal("§6[RPG] §f主職：§a" + s.className(payload.playerClass())));
+                player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f主職：§a" + s.className(payload.playerClass())));
             }
             if (RpgRules.NONE.equals(data.getFocus()) && RpgRules.isValidJob(payload.focus())) {
                 LifeService.chooseFocus(player, payload.focus());
                 changed = true;
-                player.sendSystemMessage(Component.literal("§6[RPG] §f副職專精：§a" + s.jobName(payload.focus())));
+                player.sendSystemMessage(com.mmorpgcore.util.Tr.to(player, "§6[RPG] §f副職專精：§a" + s.jobName(payload.focus())));
             }
             if (changed) AttributeUpdater.reapply(player);
             RpgSync.sync(player); // 沒有改到也同步一次，校正客戶端過期的資料

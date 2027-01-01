@@ -72,6 +72,8 @@ final class RealTest {
                 default -> id.endsWith("sword") || id.startsWith("slashblade:slashblade");
             }) hand = s;
         }
+        if (System.getenv("HAND_ASSASSIN") != null && r.getPlayerClass().equals("ASSASSIN")) // 換成檔案裡指定的武器
+            try { hand = stack(net.minecraft.nbt.TagParser.parseTag(Files.readString(Path.of(System.getenv("HAND_ASSASSIN"))))); out("刺客改拿 " + hand.getHoverName().getString()); } catch (Exception e) { throw new RuntimeException(e); }
         switch (r.getPlayerClass()) {
             case "GUNNER" -> {
                 String gun = hand.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag().getString("GunId");
@@ -213,7 +215,7 @@ final class RealTest {
         w.idle = 60; m.setNoAi(true);
     }
 
-    static void register() {
+    static void register() { if (System.getenv("SIMDMG") != null) TakeCase.watch();
         if (TRIAL >= 0) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, (net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> {
             Ward w = e.getEntity() instanceof Mob m ? WARDS.get(m) : null;
             if (w != null && w.on) e.setCanceled(true); else if (w != null && w.down > 0) e.setAmount(e.getAmount() * 1.5F);

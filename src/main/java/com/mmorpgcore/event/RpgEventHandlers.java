@@ -107,6 +107,7 @@ public final class RpgEventHandlers {
         if (event.getEntity() instanceof ServerPlayer sp) {
             ModPayloads.sendSetting(sp); // 先送設定，客戶端面板才能正確顯示
             RpgService.migrate(sp);      // 1.x 存檔升級、模組有增減時重選職業
+            RpgService.giveHandbook(sp);
             AttributeUpdater.reapply(sp);
             RpgSync.sync(sp);
         }
@@ -283,6 +284,7 @@ public final class RpgEventHandlers {
     /** 有用那些道具：我們最先算，道具的減傷、加傷接在後面乘，才不會被上限吃掉。 */
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void onDamagePreTrinkets(LivingDamageEvent.Pre event) {
+        landed(event);
         com.mmorpgcore.logic.Overview.before(event);
         long now = event.getEntity().level().getGameTime();
         while (!LATE.isEmpty() && LATE.peek().time != now) LATE.pop();
@@ -303,6 +305,8 @@ public final class RpgEventHandlers {
         final LivingDamageEvent.Pre event;
         final long time;
         double raw, base;
+        double pre = 1.0D; // 飾品加的攻擊力與攻速已經讓 base 變成幾倍
+        boolean done; // 我們的公式算完了沒
         double power, cut = 1.0D; // 清怪標準線：打折前的傷害、打了幾折
         double times, given; // 這一下途中，同一隻怪已經吃到的追加傷害：打折前、打折後各是幾倍
         double rawDamage, givenDamage; // 同上，實際傷害量 (只給面板看)
@@ -312,10 +316,46 @@ public final class RpgEventHandlers {
     /** 自動測試用：通知每一下被別的模組乘了幾倍、打折後幾倍。正式版沒有人掛上去。 */
     public static java.util.function.BiConsumer<Double, Double> onLate = (a, b) -> {};
 
+    /** 這個人的飾品受總倍數上限管 (有戴其他模組的飾品，而且沒戴七咒戒)。 */
+    private static boolean capped(ServerPlayer player, LivingEntity target) {
+        List<String> mods = ConfigManager.mob().trinketMods();
+        return RpgSetting.get().trinketTotal(strict(target)) > 0.0D && RpgService.isRealPlayer(player) && com.mmorpgcore.compat.CurioCompat.wearsOther(player, mods) && !com.mmorpgcore.compat.CurioCompat.cursed(player);
+    }
+
+    /** 飾品在這一刀途中追加的傷害：武器超過等級的折扣跟那一刀一樣，不能因為換了傷害種類就不打折。沒戴其他模組飾品的人一律 1。 */
+    private static double outerFactor(LivingDamageEvent.Pre event, ServerPlayer player, int level) {
+        if (LATE.size() < 2 || LATE.peek().event != event || !capped(player, event.getEntity())) return 1.0D;
+        double least = 1.0D;
+        for (Late l : LATE) if (l.event != event && l.event.getSource().getEntity() == player && l.event.getEntity() == event.getEntity()) least = Math.min(least, GearScaling.weaponFactor(player, level, l.event.getSource(), event.getEntity(), l.event.getOriginalDamage()));
+        return least;
+    }
+
     private static void scale(LivingDamageEvent.Pre event) {
         float before = event.getNewDamage();
+        // 挨打的人戴著其他模組的飾品：先照沒戴的樣子算 (單下上限才對得上)，再把飾品的減傷乘回去
+        if (before >= 0.0F && event.getEntity() instanceof ServerPlayer hurt && !LATE.isEmpty() && LATE.peek().event == event && LATE.peek().base > 0.0D && guarded(hurt)) {
+            Late late = LATE.peek();
+            double resisted = com.mmorpgcore.logic.TrinketHeal.resisted(hurt, event.getSource()), left = before / late.base;
+            if (weaker != null && weaker.from == event.getContainer()) left *= weaker.left;
+            event.setNewDamage((float) (late.base / resisted));
+            scaleDamage(event);
+            late.base = event.getNewDamage() * resisted;
+            late.done = true;
+            event.setNewDamage((float) (late.base * left));
+            return;
+        }
         scaleDamage(event);
-        if (before > 0.0F) for (Late l : LATE) if (l.event == event) { l.base *= event.getNewDamage() / before; break; }
+        if (before <= 0.0F) return;
+        Late mine = null, outer = null;
+        for (Late l : LATE) if (l.event == event) mine = l; else if (mine != null && outer == null && l.event.getSource().getEntity() == event.getSource().getEntity() && l.event.getEntity() == event.getEntity()) outer = l;
+        if (mine == null) return;
+        mine.base *= event.getNewDamage() / before;
+        mine.done = true;
+        // 飾品在一刀途中追加的傷害不能自己再爆擊一次，變得比那一刀還重
+        if (outer != null && outer.done && mine.base > outer.base && outer.base > 0.0D && event.getSource().getEntity() instanceof ServerPlayer player && capped(player, event.getEntity())) {
+            event.setNewDamage((float) (event.getNewDamage() * outer.base / mine.base));
+            mine.base = outer.base;
+        }
     }
 
     /** 全部模組都算完之後：別的模組的飾品最後才乘上去的倍數，超過的部分打折。沒戴的人不變。 */
@@ -324,6 +364,95 @@ public final class RpgEventHandlers {
         while (!LATE.isEmpty() && LATE.peek().event != event) LATE.pop();
         if (LATE.isEmpty()) return;
         Late late = LATE.pop();
+        limitLate(event, late);
+        // 挨打的人身上飾品的減傷與閃避 (打中途中追加的那幾下不另外算)
+        if (!LATE.isEmpty() || !(event.getEntity() instanceof ServerPlayer hurt) || late.base <= 0.0D || !RpgService.isRealPlayer(hurt) || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        List<String> mods = ConfigManager.mob().trinketMods();
+        if (!com.mmorpgcore.compat.CurioCompat.wearsOther(hurt, mods)) return;
+        // 玩家互打時，對方飾品的加傷和自己飾品的減傷混在一起分不開。對方也有戴的話，先當作他加了 PVP_BOOST 倍
+        double full = late.base / com.mmorpgcore.logic.TrinketHeal.resisted(hurt, event.getSource()) * (event.getSource().getEntity() instanceof ServerPlayer foe && com.mmorpgcore.compat.CurioCompat.wearsOther(foe, mods) ? PVP_BOOST : 1.0D);
+        double was = event.getNewDamage();
+        if (event.getNewDamage() < full) event.setNewDamage((float) com.mmorpgcore.logic.TrinketGuard.limit(hurt, full, event.getNewDamage()));
+        onShield.accept(new double[] {full, was, event.getNewDamage()});
+    }
+    private static final double PVP_BOOST = 1.3D;
+
+    /** 飾品讓怪物虛弱也是一種減傷：先還原成沒被虛弱的樣子，等一下跟其他減傷用同一份額度。自己丟的虛弱藥水不算。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onWeakHit(LivingIncomingDamageEvent event) {
+        weaker = null;
+        if (!(event.getEntity() instanceof ServerPlayer hurt) || !(event.getSource().getEntity() instanceof Mob mob) || event.getAmount() <= 0.0F || !guarded(hurt)) return;
+        double left = com.mmorpgcore.logic.TrinketHeal.weakened(mob);
+        if (left >= 1.0D) return;
+        event.setAmount((float) (event.getAmount() / left));
+        weaker = new Weaker(event.getContainer(), left);
+    }
+    private record Weaker(DamageContainer from, double left) {}
+    private static Weaker weaker;
+
+    /** 這個人的飾品減傷受 trinket_guard 管。 */
+    private static boolean guarded(ServerPlayer player) {
+        List<String> mods = ConfigManager.mob().trinketMods();
+        return RpgSetting.get().trinketGuard() > 0.0D && RpgService.isRealPlayer(player) && com.mmorpgcore.compat.CurioCompat.wearsOther(player, mods) && !com.mmorpgcore.compat.CurioCompat.cursed(player);
+    }
+
+    /** 飾品取消死亡、補回半條命再加幾秒無敵，等於多一條命：照樣救，但只留一點血。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST, receiveCanceled = true)
+    public static void onRevive(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        double most = RpgSetting.get().trinketRevive();
+        if (!event.isCanceled() || most >= 1.0D || !(event.getEntity() instanceof ServerPlayer player) || !RpgService.isRealPlayer(player)) return;
+        List<String> mods = ConfigManager.mob().trinketMods();
+        if (!com.mmorpgcore.compat.CurioCompat.wearsOther(player, mods) || com.mmorpgcore.compat.CurioCompat.cursed(player)) return;
+        float left = (float) Math.max(1.0D, player.getMaxHealth() * most);
+        if (player.getHealth() > left) player.setHealth(left);
+        player.invulnerableTime = Math.min(player.invulnerableTime, 20);
+    }
+    /** 自動測試用：沒有飾品時多痛、飾品擋完、實際。正式版沒有人掛上去。 */
+    public static java.util.function.Consumer<double[]> onShield = v -> {};
+
+    /** 戴著其他模組飾品的人，最近一次近戰真的打中誰、多重。 */
+    private record Blow(long time, float amount) {}
+    private static final Map<LivingEntity, Map<UUID, Blow>> BLOWS = new WeakHashMap<>();
+
+    /**
+     * 近戰打中後對手有 0.5 秒打不出傷害。有些飾品會縮短它，或在打中途中補一下、順便把它改短，攻速就可以無限有效。
+     * 所以自己記：0.5 秒內又打到同一個人，而且無敵時間還在倒數 (武器自己設計的連擊會直接歸零，不算)，就照原版的規則，只有比上一下重的部分才算。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onCooldown(LivingIncomingDamageEvent event) {
+        // 反過來，自己的飾品也不能把自己的無敵時間加長
+        if (event.getEntity() instanceof ServerPlayer hurt && event.getContainer().getPostAttackInvulnerabilityTicks() > 20 && RpgSetting.get().trinketCooldown() && RpgService.isRealPlayer(hurt)
+                && com.mmorpgcore.compat.CurioCompat.wearsOther(hurt, ConfigManager.mob().trinketMods())) event.setInvulnerabilityTicks(20);
+        if (!(event.getSource().getEntity() instanceof ServerPlayer player) || event.getEntity() == player) return;
+        if (!event.getSource().is(DamageTypeTags.IS_PLAYER_ATTACK)) { // 法術、弓箭：飾品也不能縮短。10 以下是法術或槍自己設計成沒有無敵時間，不動
+            int ticks = event.getContainer().getPostAttackInvulnerabilityTicks();
+            if (ticks > 10 && ticks < 20 && RpgSetting.get().trinketCooldown() && RpgService.isRealPlayer(player) && com.mmorpgcore.compat.CurioCompat.wearsOther(player, ConfigManager.mob().trinketMods())) event.setInvulnerabilityTicks(20);
+            return;
+        }
+        if (!RpgSetting.get().trinketCooldown() || !RpgService.isRealPlayer(player) || event.getSource().is(DamageTypeTags.BYPASSES_COOLDOWN)) return;
+        if (!com.mmorpgcore.compat.CurioCompat.wearsOther(player, ConfigManager.mob().trinketMods())) return;
+        LivingEntity target = event.getEntity();
+        long now = target.level().getGameTime();
+        Blow last = BLOWS.computeIfAbsent(target, k -> new java.util.HashMap<>()).get(player.getUUID());
+        float amount = event.getAmount();
+        boolean soon = last != null && now >= last.time && now - last.time < 10 && target.invulnerableTime > 0;
+        if (soon && amount <= last.amount) { event.setCanceled(true); return; }
+        coming = new Coming(event.getContainer(), soon ? last.time : now, amount);
+        if (soon) event.setAmount(amount - last.amount);
+        if (event.getContainer().getPostAttackInvulnerabilityTicks() < 20) event.setInvulnerabilityTicks(20);
+    }
+    /** 正要打中的這一下。真的打中 (沒被無敵時間擋掉) 才記進 BLOWS。 */
+    private record Coming(DamageContainer from, long time, float amount) {}
+    private static Coming coming;
+
+    private static void landed(LivingDamageEvent.Pre event) {
+        Coming c = coming;
+        if (c == null || c.from != event.getContainer() || event.getSource().getEntity() == null) return;
+        coming = null;
+        BLOWS.computeIfAbsent(event.getEntity(), k -> new java.util.HashMap<>()).put(event.getSource().getEntity().getUUID(), new Blow(c.time, c.amount));
+    }
+
+    private static void limitLate(LivingDamageEvent.Pre event, Late late) {
         if (!(event.getSource().getEntity() instanceof ServerPlayer player) || event.getEntity() == player || !RpgService.isRealPlayer(player)) return;
         if (late.base <= 0.0D) return;
         if (event.getNewDamage() <= 0.0F) { // 有些飾品會讓這一下完全沒傷害，面板也要看得到
@@ -337,10 +466,14 @@ public final class RpgEventHandlers {
         double limited = times;
         if (com.mmorpgcore.compat.CurioCompat.wearsOther(player, mods)) {
             double total = whole.times + times;
-            limited = RpgSetting.get().limitLate(total, com.mmorpgcore.compat.CurioCompat.uses(player, mods), strict(event.getEntity())) - whole.given;
-            limited = Math.min(times, whole == late ? Math.max(limited, Math.min(times, 1.0D)) : Math.max(limited, 0.0D)); // 本來那一下至少算滿
+            RpgSetting s = RpgSetting.get();
+            boolean both = com.mmorpgcore.compat.CurioCompat.cursed(player), boss = strict(event.getEntity());
+            double pre = Math.max(late.pre, whole.pre);
+            DoubleUnaryOperator most = both || s.trinketTotal(boss) <= 0.0D ? t -> s.limitLate(t, both, boss) : t -> s.limitTotal(t * pre, boss) / pre;
+            limited = most.applyAsDouble(total) - whole.given;
+            limited = Math.min(times, whole == late ? Math.max(limited, Math.min(times, Math.min(1.0D, most.applyAsDouble(1.0D)))) : Math.max(limited, 0.0D)); // 本來那一下至少算滿
             if (whole == late && late.givenDamage > 0.0D) { // 這一下途中飾品已經追加過傷害：照實際傷害量合起來打折，追加吃掉的從這一下扣
-                double sum = RpgSetting.get().limitLate(late.rawDamage / late.base + times, com.mmorpgcore.compat.CurioCompat.uses(player, mods), strict(event.getEntity()));
+                double sum = most.applyAsDouble(late.rawDamage / late.base + times);
                 limited = Math.clamp(sum - late.givenDamage / late.base, Math.min(times, RpgSetting.get().lateLeast()), times);
             }
             if (late.power > 0.0D && late.cut > 0.0D) { // 一次打一群時，飾品多出來的也要在清怪標準線以內
@@ -420,6 +553,7 @@ public final class RpgEventHandlers {
                 multiplier = (1.0D + s.virtualBonus(data, "melee_damage")
                         + data.getProficiencyLevel(RpgRules.MELEE) * s.profBonusPerLevel(RpgRules.MELEE))
                         * (1.0D + s.virtualBonus(data, "class_melee")) * strike.multiplier();
+                for (Late l : LATE) if (l.event == event) { double[] p = com.mmorpgcore.logic.TrinketHealth.power(player, data.getLevel(), source, event.getEntity()); l.pre = p[0] * p[1]; break; }
             }
             case RANGED -> multiplier = (1.0D + s.virtualBonus(data, "ranged_damage")
                     + data.getProficiencyLevel(RpgRules.RANGED) * s.profBonusPerLevel(RpgRules.RANGED))
@@ -437,7 +571,7 @@ public final class RpgEventHandlers {
 
         // 武器超過等級時打折 (槍械已在上面換算過)
         if (kind != DamageKind.GUN && kind != DamageKind.OTHER_GUN && kind != DamageKind.MAGIC) {
-            multiplier *= GearScaling.weaponFactor(player, data.getLevel(), source, event.getEntity(), event.getOriginalDamage());
+            multiplier *= Math.min(GearScaling.weaponFactor(player, data.getLevel(), source, event.getEntity(), event.getOriginalDamage()), outerFactor(event, player, data.getLevel()));
         }
 
         // 法術每一下也一樣：超過的部分照公式打折，不鎖死

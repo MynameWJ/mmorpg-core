@@ -34,12 +34,16 @@ public final class ModItems {
     public static final DeferredItem<TrainingDummyItem> TRAINING_DUMMY =
             ITEMS.registerItem("training_dummy", props -> new TrainingDummyItem(props.stacksTo(16)));
 
+    public static final DeferredItem<HandbookItem> HANDBOOK =
+            ITEMS.registerItem("handbook", props -> new HandbookItem(props.stacksTo(1)));
+
     /** 創造模式專屬分頁。 */
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.mmorpgcore"))
                     .icon(() -> new ItemStack(XP_BOOST_5.get()))
                     .displayItems((parameters, output) -> {
+                        output.accept(HANDBOOK.get());
                         output.accept(RESET_RACE.get());
                         output.accept(RESET_CLASS.get());
                         output.accept(RESET_STATS.get());

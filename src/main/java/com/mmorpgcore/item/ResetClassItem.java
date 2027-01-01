@@ -49,7 +49,7 @@ public class ResetClassItem extends Item {
         RpgSync.sync(sp);
         stack.consume(1, sp);
         level.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§6[RPG] §f主職與副職專精已重製！請按 §aO§f 重新選擇 (種族、等級、副職經驗不變)"));
+        sp.sendSystemMessage(com.mmorpgcore.util.Tr.to(sp, "§6[RPG] §f主職與副職專精已重製！請按 §aO§f 重新選擇 (種族、等級、副職經驗不變)"));
         return InteractionResultHolder.sidedSuccess(stack, false);
     }
 

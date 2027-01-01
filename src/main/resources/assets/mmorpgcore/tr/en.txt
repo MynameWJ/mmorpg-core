@@ -1,0 +1,1010 @@
+難度|Difficulty
+戰鬥平衡|Combat Balance
+怪物成長|Mob Growth
+怪物等級|Mob Levels
+怪物分級|Mob Tiers
+玩家全局設置|Global Settings
+能力數值|Ability Values
+主職能力|Class Abilities
+副職能力|Job Abilities
+熟練與經驗|Proficiency & XP
+組隊|Party
+裝備打折|Gear Scaling
+道具|Items
+槍械與女僕|Guns & Maids
+玩家管理|Players
+全部設定|All Settings
+RPG 管理|RPG Admin
+請輸入有效的數字|please enter a valid number
+§c目前的值不是數字，請直接點數值輸入|§cThe current value is not a number; click the value to type one
+槍械|Guns
+女僕|Maid
+1.0 = 原版手感；實際倍率 = 怪物 ÷ 玩家|1.0 = vanilla feel; actual multiplier = mob ÷ player
+被打多痛、裝備多有用、等級差的影響|How hard you get hit, how useful gear is, effect of level gaps
+怪物升級後變多強；超過標準的強怪會加得比較少|How strong mobs get per level; already-strong mobs gain less
+熟練度加成與各種經驗來源|Proficiency bonuses and XP sources
+所有玩家共用，女僕的等級上限也相同|Shared by all players; maids use the same level cap
+同一種效果升級時取代，不相加；多個效果用分號隔開|Higher levels replace the same effect instead of stacking; separate effects with semicolons
+1 點副職經驗大約等於花 1 秒|1 job XP is roughly 1 second of work
+多人打怪依傷害分經驗，隊友另有平分與加成|Shared kills split XP by damage; party members also get an even share and a bonus
+上限內完整發揮，超過的部分打折|Full effect up to the limit; anything above is reduced
+槍械與女僕的能力隨等級成長|Guns and maids grow with level
+項尚未套用|changes not applied
+§7點數值可直接輸入，Shift + 按鈕 x10|§7Click a value to type it; Shift + button = x10
+取消修改|Discard
+套用|Apply
+§7套用中…|§7Applying…
+玩家強度|Player strength
+一般怪|Normal mobs
+菁英怪|Elite mobs
+一般怪至少打幾下|Min. hits for normal mobs to kill you
+低等被壓制 (每級)|Penalty when under-leveled (per level)
+連續命中遞減強度|Repeated-hit reduction strength
+連續命中遞減上限|Repeated-hit reduction cap
+一下多痛才算重擊|Damage that counts as a heavy hit
+反傷等固定傷害跟上怪物血量幾成|Fixed damage (thorns etc.) keeps up with mob health by
+幾秒內算連續命中|Seconds that count as repeated hits
+被圍毆減傷 (每多一隻)|Reduction when swarmed (per extra mob)
+被圍毆減傷上限|Swarm reduction cap
+標準玩家血量 (1 級)|Standard player health (level 1)
+標準血量每級增加|Standard health per level
+爆炸單下最多扣血|Max damage per explosion
+菁英單下最多扣血|Max damage per elite hit
+Boss 單下最多扣血|Max damage per Boss hit
+玩家裝備完整擋傷|Player armor: fully effective up to
+玩家裝備超過算幾成|Player armor: share counted above that
+怪物裝備完整擋傷|Mob armor: fully effective up to
+怪物裝備超過算幾成|Mob armor: share counted above that
+壓制最多減少傷害|Max damage lost to level penalty
+高等減傷 (每級)|Reduction when over-leveled (per level)
+高等減傷上限|Over-level reduction cap
+怪物每級成長點數|Mob growth points per level
+強怪超標吃幾成等級|Share of level growth for already-strong mobs
+菁英低傷招式補強|Boost for weak elite attacks
+一般怪體質差異|Stat variation of normal mobs
+菁英|Elite
+傷害成長|Damage growth
+傷害成長曲線|Damage growth curve
+血量成長|Health growth
+60 級後每級血量|Health per level after 60
+60 級後每級傷害|Damage per level after 60
+標準傷害|Standard damage
+標準血量|Standard health
+經驗倍率|XP multiplier
+熟練度等級上限|Proficiency level cap
+熟練度升級公式|Proficiency level-up formula
+近戰|Melee
+遠程|Ranged
+魔法|Magic
+每級加成|Bonus per level
+每次經驗|XP per hit
+擊殺經驗公式|Kill XP formula
+女僕料理經驗公式|Maid food XP formula
+女僕挖礦經驗|Maid mining XP
+女僕稀有礦經驗|Maid rare ore XP
+女僕收成經驗|Maid harvest XP
+女僕繁殖經驗|Maid breeding XP
+女僕生活經驗每級增加|Maid job XP increase per level
+玩家等級上限|Player level cap
+怪物等級上限 (0=同玩家)|Mob level cap (0 = same as players)
+單次最多升幾級|Max levels gained at once
+升級經驗公式|Level-up XP formula
+每級屬性點|Stat points per level
+單一屬性幾點後傷害打折|Points in one stat before damage is reduced
+打折後算幾成|Share counted after that
+Tab 列表顯示等級職業|Show level & class in the Tab list
+職業模式|Class mode
+專精等級上限|Focused job level cap
+其他副職等級上限|Other job level cap
+副職升級公式|Job level-up formula
+吃料理經驗公式|Food XP formula
+手動加入料理|Extra foods
+不算料理|Excluded foods
+固定效果|Constant effects
+每級效果|Effects per level
+啟用組隊|Enable parties
+一隊最多幾人|Max party size
+每多一人總經驗增加|Total XP bonus per extra member
+沒動手的隊友距離 (格)|Share range for idle members (blocks)
+平均分的比例|Evenly shared portion
+補滿隊友等於打掉怪物|Full-healing an ally counts as mob damage
+最低傷害門檻|Minimum damage share
+預設友傷 (隊長可改)|Default friendly fire (leader can change)
+啟用裝備打折|Enable gear scaling
+盔甲上限|Armor limit
+盔甲強度上限|Armor toughness limit
+保護附魔上限|Protection enchantment limit
+近戰武器上限|Melee weapon limit
+弓箭上限|Bow limit
+法術單下上限|Spell hit limit
+每秒傷害標準線|Standard DPS line
+標準線算幾秒 (0 = 關閉)|Seconds measured for the line (0 = off)
+打 Boss：飾品最多幾倍不打折 (0 = 關閉)|Vs Boss: trinket multiplier before reduction (0 = off)
+同上，戴著七咒戒的人|Same, while wearing the Ring of Seven Curses
+其他模組飾品血量最多幾倍不打折|Trinket health multiplier before reduction
+飾品超過倍數發揮程度|Trinket effectiveness above the limit
+打一般怪：飾品最多幾倍不打折 (0 = 關閉)|Vs normal mobs: trinket multiplier before reduction (0 = off)
+飾品追加傷害用完額度時，主攻擊至少剩幾倍|Min. main-hit share when extra trinket damage uses up the limit
+戰鬥中飾品每秒最多回血 (0 = 不限)|Max trinket healing per second in combat (0 = no limit)
+飾品給的再生也算回血 (1 = 算)|Count trinket Regeneration as healing (1 = yes)
+飾品總輸出最多幾倍：一般怪 (0 = 關閉)|Max total trinket damage multiplier: normal mobs (0 = off)
+飾品總輸出最多幾倍：Boss、玩家 (0 = 關閉)|Max total trinket damage multiplier: Boss & players (0 = off)
+飾品減傷、閃避、補血最多抵幾成 (0 = 不限)|Max share blocked by trinkets (reduction, dodge, healing; 0 = no limit)
+飾品救命後最多剩幾成血 (1 = 不限)|Max health after a trinket saves you (1 = no limit)
+飾品護盾最多幾成血量 (1 = 不限)|Max trinket absorption vs max health (1 = no limit)
+飾品能讓玩家虛弱 (0 = 不能)|Trinkets can weaken players (0 = no)
+飾品不能縮短無敵時間 (1 = 開)|Trinkets cannot shorten hit immunity (1 = on)
+清怪標準線 (0 = 關閉)|Crowd damage line (0 = off)
+清怪超過線發揮程度|Effectiveness above the crowd line
+防具超過發揮程度|Armor effectiveness above the limit
+武器法術超過發揮程度|Weapon & spell effectiveness above the limit
+耐久隨怪物等級加快|Faster durability loss with mob level
+啟用槍械平衡|Enable gun balance
+槍械每秒傷害|Gun DPS
+好槍與爛槍差距|Gap between good and bad guns
+最強槍的基準槍包|Gun pack used as the top reference
+軟上限從多少開始|Soft cap starts at
+軟下限從多少開始|Soft floor starts at
+超過上下限算幾成|Share counted beyond the caps
+命中回收彈藥|Recover ammo on hit
+手槍|Pistol
+衝鋒槍|SMG
+步槍|Rifle
+精確射手步槍|Marksman rifle
+霰彈槍|Shotgun
+狙擊槍|Sniper rifle
+機槍|Machine gun
+發射器|Launcher
+加成|bonus
+標準 (0=自動)|standard (0 = auto)
+啟用女僕等級|Enable maid levels
+女僕經驗資質下限|Maid XP aptitude min
+女僕經驗資質上限|Maid XP aptitude max
+女僕傷害成長|Maid damage growth
+女僕每級生命|Maid health per level
+女僕每級護甲|Maid armor per level
+開啟|On
+關閉|Off
+還原預設值|Reset to default
+法師|Mage
+弓箭手|Archer
+神槍手|Gunner
+法師 + 神槍手|Mage + Gunner
+自動偵測模組|Auto-detect mods
+依附近玩家|By nearby players
+跟著玩家等級生成|Spawn around the players' level
+依離出生點距離|By distance from spawn
+越往外走等級越高|Higher level the further out you go
+新手區範圍 (格)|Starter area radius (blocks)
+每一圈多寬 (格)|Width of each ring (blocks)
+每圈提高幾級|Levels per ring
+隨機上下幾級|Random level spread
+各維度加級|Extra levels per dimension
+每圈 0 級：全世界都是最低等級|0 levels per ring: the whole world stays at the lowest level
+格內 Lv.|blocks: Lv.
+，約 |, about 
+格外 Lv.|blocks out: Lv.
+偵測玩家範圍 (格)|Player detection range (blocks)
+最低相差幾級|Lowest level offset
+最高相差幾級|Highest level offset
+沒玩家時幾格一級|Blocks per level with no players
+沒玩家時隨機加級|Random extra levels with no players
+例：玩家|Example: at player level
+級，附近生成 Lv.|nearby spawns are Lv.
+怪物最低等級|Lowest mob level
+怪物最高等級|Highest mob level
+啟用怪物等級|Enable mob levels
+頭頂顯示等級|Show level above head
+每級自動|Automatic per level
+屬性點|Stat points
+種族|Race
+每 1 點|Per point
+每 1 級|Per level
+固定|Fixed
+能力 (沒裝的模組不顯示)|Ability (mods not installed are hidden)
+總量上限|Total cap
+新增能力|Add ability
+格式：屬性ID, 數值|Format: attribute ID, value
+§7例：minecraft:generic.luck, 0.1|§7e.g. minecraft:generic.luck, 0.1
+無|None
+點再多也不會超過這個值|Never goes above this, however many points you add
+§7填 0 或「無」= 不限制|§70 or "None" = no limit
+§c請輸入有效的數字|§cPlease enter a valid number
+§c找不到這個能力，格式：屬性ID, 數值|§cUnknown ability. Format: attribute ID, value
+搜尋|Search
+一般|Normal
+關|Off
+找不到符合的生物|No matching mobs
+這一頁按下後立刻生效，不需要按套用|Changes on this page apply at once; no need to press Apply
+對象|Target
+數值|Value
+設定等級|Set level
+給予經驗|Give XP
+再按一次確定|Click again to confirm
+重置角色|Reset character
+§c清空種族、職業、配點與美食圖鑑|§cClears race, classes, stats and food log
+§7點數會退還|§7Points are refunded
+離你最近的女僕|Your nearest maid
+重骰資質|Reroll aptitude
+§c請在「數值」輸入有效的數字|§cEnter a valid number in "Value"
+§a已執行，結果顯示在聊天欄|§aDone; see chat for the result
+怪物設定檔|Mob config
+玩家設定檔|Player config
+選擇分類|Choose a category
+返回分類|Back to categories
+可以合成|Craftable
+寶箱出現|Found in chests
+每次幾張|Amount per craft
+每箱機率|Chance per chest
+合成表|Recipe
+清空|Clear
+空格|Empty
+§7點一下放入右邊選的材料，再點一次清空|§7Click to place the ingredient chosen on the right; click again to clear
+材料|Ingredients
+找不到符合的物品|No matching items
+§6廚師製作：|§6Made by chef: 
+§9吃了有|§9Grants
+級|Lv
+訓練假人|Training Dummy
+打牠會顯示傷害|Hit it to see your damage
+等級|Level
+同我等級|My level
+拖動調整等級|Drag to change level
+類型|Type
+照打一般怪與菁英怪的規則算，飾品傷害打折比較少|Uses normal/elite mob rules; trinket damage is reduced less
+當成一般怪打|Treat as normal mob
+照打 Boss 的規則算，飾品傷害打折比較多|Uses Boss rules; trinket damage is reduced more
+當成 Boss 打|Treat as Boss
+裝備|Gear
+牠比你高|It is above you by
+級，你的傷害會被等級壓制|levels, so your damage is reduced
+等級沒有比你高，不會被壓制|Not above your level, so no penalty
+不給經驗與熟練度，也不算進隊伍傷害|Gives no XP or proficiency and is not counted in party damage
+傷害歸零|Reset damage
+收回|Pick up
+完成|Done
+變回道具放進背包，也可以空手蹲下右鍵|Returns to your inventory; you can also sneak + right-click empty-handed
+近戰傷害|Melee damage
+遠程傷害|Ranged damage
+槍械傷害|Gun damage
+回收彈藥機率|Ammo recovery chance
+魔法傷害|Magic damage
+夜間/地底傷害|Night/underground damage
+生命偷取|Life steal
+經驗獲取|XP gain
+拉弓速度|Draw speed
+雙倍收成機率|Double harvest chance
+進食額外回血|Extra healing from food
+弓箭傷害|Bow damage
+造成的傷害|Damage dealt
+連打同一隻越打越痛，最多|Hitting the same target ramps up damage, up to
+打倒怪物回一點血 (標準血量的|Kills restore a little health (standard health x
+偷襲|Sneak attack
+(近戰打沒盯著你的怪)|(melee on mobs not targeting you)
+打倒怪物後|After a kill, within
+秒內可以再偷襲一次|s you can sneak attack again
+偷襲必定暴擊|Sneak attacks always crit
+最後減傷|Final damage reduction
+附近沒有隊友時，再減傷|With no allies nearby, further reduction
+盾牌擋下近戰時，反彈|Blocking melee with a shield reflects
+幫附近隊友扛|Takes for nearby allies
+傷害|damage
+抗圍攻：每多一隻怪盯著你，受傷再 -|Anti-swarm: per extra mob targeting you, damage taken -
+，最多 -|, max -
+抗重擊：怪物打很痛時，超出的傷害 -|Heavy guard: on very heavy hits, excess damage -
+幫扛範圍|Guard range
+格|blocks
+離目標越遠越痛，最多|More damage at longer range, up to
+機率不消耗箭|chance not to use an arrow
+打倒怪物回|Kills restore
+魔力|mana
+命中時|On hit,
+機率省一發子彈|chance to save a bullet
+打倒怪物回填|Kills refill
+彈匣|of the magazine
+戰鬥中每|In combat, every
+秒補隊友，基礎|s heals allies, base
+體質越高補越多，每點|Scales with VIT, per point
+、最多|, max
+補血範圍|Healing range
+基礎補血再|Base healing
+補隊友的法術效果|Healing spells on allies
+隊友瀕死時立刻補|Instantly heals a dying ally for
+血 (每人|health (per person, every
+秒一次)|s)
+一次可以補|Heals up to
+個人|allies at once
+血契：血越少吸血越多 (|Blood pact: more life steal at low health (
+狂血：打倒怪物後|Blood rage: after a kill, for
+秒內傷害|s, damage
+隊友補你的血|Healing received from allies
+蠻怒：每被怪打一下，傷害|Fury: each hit taken gives damage
+%，最多|%, max
+聖光：自己和|Holy light: you and allies within
+格內隊友受到的治療|blocks receive healing
+摔落傷害|Fall damage
+料理附挖掘加速|Food grants Haste
+料理附移動加速|Food grants Speed
+料理附夜視|Food grants Night Vision
+藥效|Effects last
+分鐘|min
+上菜：拿廚師做的料理蹲下右鍵，附近隊友一起有效果|Serve: sneak + right-click with chef food to share its effects with nearby allies
+機率不消耗料理|chance not to use up the food
+機率多掉一份礦|chance for an extra ore drop
+挖到礦時|When you mine ore,
+格內同種的礦會發亮，同隊也看得到|blocks of the same ore nearby glow, also for your party
+繁殖|Breeding:
+機率多生一隻|chance for an extra baby
+動物|Animals:
+機率多掉一份|chance for extra drops
+雙倍收成機率|Double harvest chance
+大豐收|Bumper harvest
+機率變 5 倍|chance for x5
+魚上鉤快|Fish bite faster by
+機率多釣一份|chance for an extra catch
+寶物機率|Treasure chance
+還原預設|Reset
+取消|Cancel
+確定|OK
+調整畫面位置|Move HUD
+拖動方框可以換位置|Drag a box to move it
+拖右下角，或指著方框滾滑鼠滾輪，可以改大小|Drag its bottom-right corner, or scroll over it, to resize
+飾品|Trinkets
+其他|Other
+對同級怪減傷|Damage reduction
+普攻打 Boss|Attack vs Boss
+普攻打小怪|Attack vs mobs
+法術傷害|Spell damage
+打折|reduced
+少受|Take less:
+(再乘)|(multiplied)
+§7這一類沒有加到|§7Nothing in this group
+§7全部拿掉的話，會|§7Without all of these you would 
+多|gain
+少|lose
+§7　怎麼算 (管理員)|§7  How it works (admin)
+怪打 100 →|A 100 hit →
+裝備擋掉|gear blocks
+主職再擋|class blocks another
+%，剩|%, leaving
+§7所以總共少受|§7So in total you take less:
+§7第一個括號：屬性點＋熟練|§7First bracket: stat points + proficiency
+；第二個：主職＋種族|; second: class + race
+§7不含連打、偷襲、距離這類看情況的加成，也不含飾品打中時的加傷|§7Excludes situational bonuses (combo, sneak attack, range) and trinket on-hit damage
+§7原本就有|§7Base
+，再加上|, plus
+§7打同級、沒護甲、蓄滿力、沒暴擊。不含偷襲這類看情況的|§7Same level, no armor, fully charged, no crit. Excludes situational bonuses like sneak attack
+§7連打疊滿再多|§7Full combo adds
+%，一下約 §f|%, about §f
+§7數字是每秒最多揮幾下|§7The number is max swings per second
+§e這個能力有上下限，實際是|§eThis ability is capped; the actual value is
+§7你|§7At your level
+級，武器超過|, weapon damage above
+的攻擊力會打折|is reduced
+§7　一下約 §f|§7  Per hit about §f
+§7連打疊滿約 §f|§7Full combo about §f
+少打|Deal less:
+多打|Deal more:
+每秒最多揮|Max swings per second
+現在|now
+§7　每一格 = 拿掉這一類會少多少|§7  Each cell = what you lose without this group
+§r　§7效果看它自己的說明|§r  §7See its own tooltip
+§7目前沒有|§7None right now
+少打 §c|Deal less §c
+多打 §a|Deal more §a
+打中|On hit
+武器|Weapon
+飾品武器|Trinkets & weapon
+武器、防具|Weapon & armor
+飾品、武器、防具|Trinkets, weapon & armor
+打中時的加傷§7|On-hit bonus§7
+打 Boss、玩家|Vs Boss & players
+打一般怪、菁英怪|Vs normal & elite mobs
+§7先打幾下怪就會顯示|§7Hit a mob a few times to see this
+飾品和武器|Trinkets and weapons
+讓你|make you
+§7有些飾品和武器打中的瞬間才加傷，要打幾下才量得到|§7Some trinkets and weapons only add damage on hit, so it takes a few hits to measure
+§7可以打訓練假人|§7You can use a training dummy
+，類型切到 Boss|, with type set to Boss
+§f原本讓你|§fOriginally makes you
+§f打折後實際|§fAfter reduction
+§e每下不一定|§eVaries per hit
+，上面是平均|; the average is shown above
+§7最近|§7Average of the last
+下的平均|hits
+§7只對不死族、只對真 Boss、照對方血量扣的，打假人量不準，要打那種怪|§7Effects that only work on undead, real Bosses, or scale with target health can't be measured on a dummy; hit that mob instead
+§b公式：原本|§bFormula: up to
+倍以內 = 全給|x = full
+§b超過時 =|§bAbove that =
+× (原本倍數 ÷|× (original multiplier ÷
+，每一下分開算|, per hit
+§7…還有|§7…and
+項|more
+隊友|Ally
+戰鬥|Combat
+飲食|Cooking
+挖礦|Mining
+農業|Farming
+經驗 x|XP x
+經驗|XP
+離線|Offline
+倒地|Down
+按|Press
+選擇|to choose
+主職|Class
+副職專精|Job focus
+滿級|Max level
+點可分配 [|points to spend [
+屬性|Stats
+整體|Overview
+副職|Jobs
+熟練|Skills
+隊伍|Party
+RPG 狀態面板|RPG Status
+這項已經選定，要用重製券才能更改|Already chosen; use a reset ticket to change it
+四個都能練，專精可以練到|You can train all four; your focus can reach
+三頁都能先看，按下開始冒險才會定下來|Look through all three pages first; nothing is final until you start
+之後再選|Later
+← 先選一個|← Choose one first
+確定，開始冒險|Confirm & start
+接著選|Next: choose
+全能、升級快|All-rounder, levels fast
+遠程與魔法|Ranged & magic
+耐打、挖礦|Tough, mining
+吸血、越殺越強|Life steal, kill streaks
+越挨打越痛|Hits harder when hurt
+團隊補血|Party healing
+近戰輸出|Melee damage
+近戰爆發|Melee burst
+坦克扛傷|Tank
+遠程輸出|Ranged damage
+範圍魔法|Area magic
+槍械連射|Rapid gunfire
+輔助補血|Healer support
+料理藥效|Food buffs
+多挖礦石|Extra ore
+收成畜牧|Crops & animals
+釣魚尋寶|Fishing & treasure
+輸出|Damage
+生存|Survival
+輔助|Support
+簡單|Easy
+摔落|Fall
+種族能力|Race abilities
+代價|Cost
+開局送|Starts with
+目前主職|Current class
+預覽|Preview
+每級|Per level
+★專精|★Focus
+看能力|Abilities
+美食圖鑑|Food Log
+級已凍結|frozen
+已滿級|Max level
+專精才能再升|needs focus to go higher
+吃料理、上菜升級|Levels by eating and serving food
+挖天然的礦升級|Levels by mining natural ore
+收成、繁殖升級|Levels by harvesting and breeding
+釣魚升級，常換地方|Levels by fishing; change spots often
+§7點一下換回主職圖|§7Click to show the class art
+§7點一下看自己的角色|§7Click to show your character
+上限|Cap
+§6經驗加倍券|§6XP Boost Ticket
+生效中|active
+等待中|waiting
+沒有經驗加倍|No XP boost
+等級條|Level bar
+顯示|Shown
+隱藏|Hidden
+管理|Admin
+可分配點數|Points
+Shift ×5　Ctrl 全部|Shift x5  Ctrl all
+裝備與體質|Gear & VIT
+§6對同級一般怪的實際減傷|§6Actual reduction vs same-level normal mobs
+§7護甲、保護附魔和體質給的護甲合在一起算，超過 45% 的部分只算 6 成|§7Armor, Protection and VIT armor are added together; only 60% counts above 45%
+§7主職的最後減傷另外乘，不受裝備影響|§7Class final reduction is multiplied separately, unaffected by gear
+確認配點 (|Confirm (
+確認配點|Confirm
+還原|Undo
+尚未套用|Not applied
+每點|Per point
+主職 +|Class +
+§7　每點效果|§7  Per point
+§7套用後|§7After applying
+點|points
+§7目前|§7Now
+§7超過|§7Above
+點後，傷害加成只算一半|points, damage bonuses count half
+合計|Total
+放上去看明細|Hover for details
+§6合計§7　你現在的數值|§6Total§7  Your current values
+，放在數字上看怎麼算|; hover a number to see how it is calculated
+加傷 Boss|Bonus vs Boss
+加傷 小怪|Bonus vs mobs
+先打幾下|Hit first
+讀取中|Loading
+用劍或斧攻擊|Attack with a sword or axe
+用槍、弓或弩射擊|Shoot a gun, bow or crossbow
+用弓或弩射擊|Shoot a bow or crossbow
+用法術造成傷害|Deal damage with spells
+隊員|Members
+傷害總表|Damage
+伺服器沒有開放組隊|Parties are disabled on this server
+解散|Disband
+離開|Leave
+邀請你組隊|invited you to a party
+接受|Accept
+拒絕|Decline
+人|players
+總經驗|Total XP
+§7同維度|§7Members within
+格內一起分經驗，附近每多一人|blocks in the same dimension share XP; per extra member
+友傷|Friendly fire
+開|On
+分配|Split
+平均|Even
+看傷害|By damage
+混合|Mixed
+還沒有隊伍|No party yet
+邀請別人就會自動建立，附近每多一人總經驗|Inviting someone creates one; each nearby member adds total XP
+＋ 空位|+ Empty
+邀請線上玩家|Invite online players
+目前沒有可以邀請的人|Nobody to invite right now
+隊伍已滿|Party is full
+邀請|Invite
+隊長|Leader
+升隊長|Promote
+踢出|Kick
+太遠，分不到經驗|Too far to share XP
+§a血量|§aHealth
+§9全隊傷害的|§9Share of party damage
+組隊後才會統計隊友的總傷害|Ally damage is tracked once you are in a party
+(補血|(healing
+歸零|Reset
+全隊|Party
+還沒打過 Boss，打到後會列出每個人的傷害|No Boss fought yet; everyone's damage is listed here afterwards
+已擊敗|Defeated
+萬|x10k
+§a已品嚐|§aTasted
+次|times
+§7尚未品嚐，第一次吃可獲得經驗|§7Not tasted yet; the first time gives XP
+等級已設定|: level set
+已給予經驗|: XP given
+已重骰資質|: aptitude rerolled
+§6[RPG] §f按 O 開啟角色面板。管理員可用 §e/rpg admin§f 與 §e/rpg reload|§6[RPG] §fPress O to open the character panel. Admins can use §e/rpg admin§f and §e/rpg reload
+選到的生物裡沒有女僕，或女僕等級功能已關閉|No maids selected, or maid levels are disabled
+隻女僕|maid(s)
+點一下填入指令|Click to fill in the command
+查看或調整難度 (玩家 / 一般 / 菁英 / Boss)|View or change difficulty (player / normal / elite / Boss)
+等級壓制，每級百分之幾 (例 1.65)|Level penalty, percent per level (e.g. 1.65)
+把某種怪設為一般 / 菁英 / Boss / 關閉等級|Set a mob to normal / elite / Boss / no levels
+瀏覽玩家設定|Browse player settings
+瀏覽怪物設定|Browse mob settings
+修改玩家設定|Edit player settings
+修改怪物設定|Edit mob settings
+把一項還原成預設值 (玩家設定用 setting)|Reset one value to default (use "setting" for player settings)
+設定玩家等級|Set a player's level
+給玩家經驗|Give a player XP
+設定副職等級 (CHEF 廚師、MINER 礦工、FARMER 農夫、FISHER 漁夫)|Set a job level (CHEF, MINER, FARMER, FISHER)
+重置玩家角色|Reset a player's character
+最近的女僕：setlevel / addxp / reroll (重骰資質)|Nearest maid: setlevel / addxp / reroll (aptitude)
+§6[RPG] 管理指令 §7(點一下可填入，改完立刻生效並存檔)|§6[RPG] Admin commands §7(click to fill in; changes apply and save at once)
+手動改完設定檔後重新讀取|Reload after editing the config files by hand
+§6[RPG] 目前難度 §7(1.0 = 原版手感)|§6[RPG] Current difficulty §7(1.0 = vanilla feel)
+玩家|Player
+§7→ 血量與傷害 x|§7→ health and damage x
+(另加等級成長)|(plus level growth)
+§e等級壓制 §f每級|§eLevel penalty §fper level
+怪物|Mob
+設定的分類 §7(點一下展開)|setting categories §7(click to open)
+找不到分類 [|Unknown category [
+] §7(點一下修改)|] §7(click to edit)
+找不到設定 [|Unknown setting [
+沒有修改|Not changed
+無法寫入設定檔|Could not write the config file
+§6[RPG] §f已用管理介面修改|§6[RPG] §fChanged in the admin screen:
+項設定|setting(s)
+§a已套用|§aApplied
+§c沒有修改|§cNot changed:
+不是可以擁有等級的生物|cannot have levels
+修改失敗|Change failed
+沒有等級 (維持原版)|no levels (vanilla)
+§6[RPG] §f已將 §e|§6[RPG] §fSet §e
+§f設為 §a|§fto §a
+已將|Set
+的等級設為|level to
+，剩餘屬性點|, stat points left:
+沒有這個副職|Unknown job
+，可用|; available:
+的|'s
+設為 Lv.|set to Lv.
+(已到上限)|(cap reached)
+(不是專精，最高|(not focused, max
+級)|)
+已給予|Gave
+點經驗 (目前 Lv.|XP (now Lv.
+已重置|Reset
+的種族、主職、副職、配點與美食圖鑑 (點數已退還|: race, class, jobs, stats and food log (points refunded
+§6[RPG] §f你的角色已被重置，請按 O 重新創角。|§6[RPG] §fYour character was reset. Press O to create it again.
+已重新載入 MMORPG Core 設定，玩家與附近的怪物都已套用。|MMORPG Core settings reloaded and applied to players and nearby mobs.
+這一項不能修改|This setting cannot be changed
+這一項是自訂的，沒有預設值|This is a custom setting and has no default
+沒有輸入數值|No value entered
+不能包含換行|Line breaks are not allowed
+文字裡不能有雙引號|Double quotes are not allowed in text
+這一項只能填 true 或 false|This must be true or false
+公式錯誤|Formula error
+；可用變數|; available variables:
+只能填 player 或 distance|Must be player or distance
+只能填 auto、mage、archer、gunner 或 mage_gunner|Must be auto, mage, archer, gunner or mage_gunner
+這一項不能是負數|This cannot be negative
+等級上限必須是 1 到|The level cap must be a whole number from 1 to
+的整數|.
+難度必須大於 0|Difficulty must be above 0
+不是數字|is not a number
+不是有效的數字|is not a valid number
+清單少了結尾的 ]|The list is missing its closing ]
+清單裡的每一項都要加雙引號|Every list item needs double quotes
+用分號隔開時不需要雙引號|No double quotes needed when separating with semicolons
+合成表必須剛好 9 格，空格填|A recipe needs exactly 9 slots; for empty ones use
+找不到物品|Unknown item
+應為 "屬性, 點數"，例如 STR, 3|should be "stat, points", e.g. STR, 3
+效果|Effect
+格式錯誤，應為：屬性ID, 數值, 運算方式, 上限|has a bad format; use: attribute ID, value, operation, cap
+的數值無效|has an invalid value
+格式應為 "屬性ID, 數值, 運算方式, 最大總量(可省略)"|Format: "attribute ID, value, operation, max total (optional)"
+數值無效|invalid value
+無法解析的字元|Unexpected character
+(第|(position
+個字)|)
+公式結尾不完整|The formula ends unexpectedly
+缺少右括號|missing closing bracket
+數字格式錯誤|Bad number
+未知的變數|Unknown variable
+(可用變數|(available
+函式|Function
+未知的函式|Unknown function
+需要|needs
+個參數|argument(s)
+戰士連打每下增加|Warrior combo per hit
+戰士：連打同一隻，每一下增加多少傷害 (0.02 = 2%)，累積到能力表寫的上限|Warrior: damage added per hit on the same target (0.02 = 2%), up to the cap in the ability table
+戰士連打間隔 (秒)|Warrior combo window (s)
+戰士：幾秒內沒再打到同一隻就重算|Warrior: combo resets after this many seconds without hitting the same target
+刺客重新偷襲 (秒)|Assassin re-sneak (s)
+刺客：怪物沒有目標時，隔幾秒沒打牠才又算偷襲|Assassin: seconds without hitting an idle mob before it counts as a sneak attack again
+弓箭手加成起點 (格)|Archer bonus starts at (blocks)
+弓箭手：離目標幾格開始越遠越痛|Archer: distance where the range bonus starts
+弓箭手加成全滿 (格)|Archer bonus is full at (blocks)
+弓箭手：離目標幾格時加成達到上限|Archer: distance where the range bonus is maxed
+範圍法術全傷目標數|Full-damage targets for area spells
+範圍法術：同一波最多幾隻吃到完整傷害，超過的打折，避免一招清光整群|Area spells: how many targets take full damage per cast; the rest take less, so one spell does not clear a whole group
+超過目標數的傷害|Damage beyond that count
+範圍法術：超過上面數量的目標，受到幾成傷害 (1 = 不打折)|Area spells: damage share for targets beyond that count (1 = no reduction)
+法師成長放慢的等級|Mage slowdown level
+法師：從這一級之後，法術傷害的成長放慢 (不是扣傷害，每升一級還是會變強，只是加得比較少)|Mage: spell damage grows more slowly after this level (you still get stronger every level, just by less)
+法師後期成長幾成|Mage late growth share
+法師：上面那一級之後，智力與熟練度帶來的法術傷害成長只算幾成 (1 = 不放慢)|Mage: share of INT and proficiency growth counted after that level (1 = no slowdown)
+法師 60 級後智力幾成|Mage INT share after level 60
+法師：60 級以後，智力帶來的魔力、回魔與法術傷害成長只算幾成 (1 = 不放慢)。60 級以下不受影響|Mage: share of mana, mana regen and spell damage growth from INT after level 60 (1 = no slowdown). Below 60 is unaffected
+玩家 1 級槍械傷害|Player gun damage at level 1
+玩家拿槍：1 級的傷害倍率 (1 = 不打折)，慢慢降到下面的最低點。不影響女僕|Players with guns: damage multiplier at level 1 (1 = full), slowly dropping to the low point below. Maids unaffected
+玩家槍械傷害最低點|Player gun damage low point
+玩家拿槍：最低點那一級的傷害倍率，之後隨等級慢慢回到 1。不影響女僕|Players with guns: multiplier at the low point, slowly returning to 1 afterwards. Maids unaffected
+槍械最低點在幾級|Gun low point level
+玩家拿槍：倍率最低的等級|Players with guns: level with the lowest multiplier
+低等槍械幾級恢復|Gun damage recovers at level
+玩家拿槍：到這一級完全恢復|Players with guns: fully recovered at this level
+守護者抗圍攻上限|Guardian anti-swarm cap
+守護者：被很多怪盯上時，最多再少受幾成傷害|Guardian: max extra reduction when many mobs target you
+抗重擊起算|Heavy guard threshold
+戰士、刺客、守護者抗重擊：怪物一下打掉標準血量的多少以上，超過的部分才打折|Warrior, Assassin, Guardian: only damage above this share of standard health per hit is reduced
+守護者獨自減傷距離 (格)|Guardian solo reduction range (blocks)
+守護者：幾格內沒有隊友才有獨自減傷。幫扛的距離寫在職業各等級的 guard_range，那裡沒寫時才用這個|Guardian: solo reduction needs no allies within this range. Guard distance is set by guard_range per class level; this is the fallback
+守護者每下最多扛|Guardian max share per hit
+守護者：每一下最多扛自己等級標準血量的多少，超過的留給隊友|Guardian: max damage taken for an ally per hit, as a share of standard health; the rest stays on the ally
+守護者每秒最多扛|Guardian max share per second
+守護者：每秒合計最多扛標準血量的多少 (範圍技打到很多隊友時共用)|Guardian: max damage taken for allies per second, as a share of standard health (shared across area hits)
+守護者停扛血量|Guardian stops guarding at
+守護者：自己的血量低於多少就不再幫忙扛|Guardian: stops guarding below this share of own health
+守護者反彈每下上限|Guardian reflect cap per hit
+守護者：盾牌反彈一下最多標準血量的多少；同一隻怪每秒最多一次，只算近戰。0 = 關閉反彈|Guardian: max shield reflect per hit as a share of standard health; once per second per mob, melee only. 0 = off
+惡魔血契每秒最多回血|Demon blood pact max healing per second
+惡魔：血契每秒最多回標準血量的多少，範圍技打到一群怪也不會瞬間補滿|Demon: max blood pact healing per second as a share of standard health, so area hits do not refill you instantly
+惡魔狂血時間 (秒)|Demon blood rage duration (s)
+惡魔：打倒怪物後增傷維持幾秒|Demon: how long the damage bonus lasts after a kill
+獸人蠻怒每下增加|Orc fury per hit
+獸人：每被怪打一下增加多少傷害，累積到種族寫的上限|Orc: damage added per hit taken, up to the race cap
+獸人蠻怒時間 (秒)|Orc fury duration (s)
+獸人：幾秒沒再被打就歸零|Orc: resets after this many seconds without being hit
+天使光環距離 (格)|Angel aura range (blocks)
+天使：自己和幾格內的隊友受到的治療增加；多個天使不疊加|Angel: you and allies in range receive more healing; multiple angels do not stack
+牧師補血間隔 (秒)|Priest heal interval (s)
+牧師：每幾秒補一次，跟攻擊速度無關|Priest: seconds between heals, unrelated to attack speed
+牧師補自己的效果|Priest self-heal strength
+牧師：沒有隊友要補時補自己，效果是補隊友的多少|Priest: heals self when no ally needs it, at this share of ally healing
+戰鬥狀態維持 (秒)|Combat state duration (s)
+多久沒打怪、沒被打就算離開戰鬥 (牧師只在戰鬥中補血)|Seconds without hitting or being hit before leaving combat (Priests only heal in combat)
+瀕死血量|Dying threshold
+牧師：隊友血量低於多少算瀕死|Priest: health share below which an ally counts as dying
+瀕死急救冷卻 (秒)|Emergency heal cooldown (s)
+牧師：同一個隊友隔多久才能再急救一次|Priest: cooldown per ally for the emergency heal
+廚師上菜距離 (格)|Chef serving range (blocks)
+廚師：上菜時幾格內的隊友會吃到|Chef: allies within this range get the food
+廚師上菜冷卻 (秒)|Chef serving cooldown (s)
+廚師：隔多久才能再上一次菜|Chef: time between servings
+最好的料理 (飽食總和)|Best food (total nutrition)
+飢餓值 + 飽和度達到多少算最好的料理|Hunger + saturation that counts as the best food
+小點心的效果時間|Snack effect duration
+最小的點心，藥水效果維持最好料理的幾成時間|Effect duration of the smallest snack as a share of the best food
+礦工感應時間 (秒)|Miner sense duration (s)
+礦工：礦脈亮幾秒|Miner: how long ore veins glow
+挖一般礦|Common ore
+礦工：挖到一般礦石的經驗|Miner: XP for common ore
+挖深層礦、石英、遺骸|Deepslate ore, quartz, debris
+礦工：深板岩礦、下界石英、遠古遺骸的經驗|Miner: XP for deepslate ore, nether quartz and ancient debris
+收一株作物|Harvest one crop
+農夫：收成一株成熟作物的經驗|Farmer: XP per mature crop
+繁殖一次|Breed once
+農夫：繁殖一次動物的經驗|Farmer: XP per breeding
+釣到一次|One catch
+漁夫：釣到一次的經驗|Fisher: XP per catch
+同地點前幾條全額|Full XP catches per spot
+漁夫：同一個地方釣到第幾條之後，經驗開始變少|Fisher: catches in one spot before XP starts to drop
+同地點最低經驗|Lowest XP per spot
+漁夫：同一個地方一直釣，經驗最低剩多少|Fisher: minimum XP share when staying in one spot
+第一次吃的倍率|First taste multiplier
+廚師：第一次嘗到新料理的經驗倍率|Chef: XP multiplier for a new food
+同一道每天遞減|Same-food daily drop
+廚師：同一道料理當天每多吃一次，經驗少多少 (隔天重置)|Chef: XP lost each time you eat the same food in a day (resets daily)
+上菜每位隊友加成|Serving bonus per ally
+廚師：上菜時每多一位隊友吃到，經驗多多少|Chef: extra XP per ally served
+基本 5 職 + 法師 + 神槍手|5 base classes + Mage + Gunner
+基本 5 職 + 法師|5 base classes + Mage
+基本 5 職 + 神槍手|5 base classes + Gunner
+基本 5 職|5 base classes
+未選擇|Not chosen
+皮革|Leather
+鐵|Iron
+鑽石|Diamond
+獄髓|Netherite
+單下|Hit
+每秒|Per second
+最高|Max
+共|total
+下)|hits)
+經驗加倍券已結束|XP Boost Ticket has ended
+，改為生效 §ax|; now active: §ax
+§f (剩餘 §e|§f (left: §e
+§7放置過的礦石不提供礦工經驗|§7Placed ore gives no Miner XP
+§7以絲綢之觸採集的礦石不提供礦工經驗|§7Ore mined with Silk Touch gives no Miner XP
+收成|Harvest
+畜牧|Breeding
+§a多生了一隻！|§aAn extra baby!
+釣魚|Fishing
+§b閃避！|§bDodged!
+§c你還沒選主職與副職，不需要重製|§cYou have not chosen a class or job yet; nothing to reset
+§6[RPG] §f主職與副職專精已重製！請按 §aO§f 重新選擇 (種族、等級、副職經驗不變)|§6[RPG] §fClass and job focus reset! Press §aO§f to choose again (race, level and job XP are kept)
+§c你目前沒有種族，不需要重製|§cYou have no race yet; nothing to reset
+§6[RPG] §f種族已重製 (原本|§6[RPG] §fRace reset (was
+)！請按 §aO§f 重新選擇種族 (職業不變)|)! Press §aO§f to choose again (class unchanged)
+§c你還沒有配置任何屬性點，不需要重製|§cYou have not spent any stat points; nothing to reset
+§6[RPG] §f屬性點已重製！退還 §b|§6[RPG] §fStats reset! Refunded §b
+§f 點，目前可分配 §b|§f points, now available: §b
+§f 點 (按 O 開啟面板)|§f points (press O to open the panel)
+§6[RPG] §f已使用 §ax|§6[RPG] §fUsed §ax
+經驗加倍券§f，+30 分鐘 (x|XP Boost Ticket§f, +30 min (x
+累積 §e|total §e
+，目前生效倍率 x|, active multiplier x
+，此倍率排隊等待|, this one is queued
+的瀕死急救！|gave an emergency heal!
+離線玩家|Offline player
+§7(分到|§7(share
+§c擊殺 §f|§cKill §f
+§e裝備超過目前等級，升級後會發揮全力　§f盔甲|§eGear is above your level; level up for full power  §fArmor
+強度|toughness
+，不是專精最多到這裡|; unfocused jobs stop here
+升到 §aLv.|reached §aLv.
+§f，解鎖新能力！§7 (按 O 看副職頁)|§f, new ability unlocked!§7 (press O, Jobs page)
+§6[RPG] §f原本的生活熟練度已換成 §a|§6[RPG] §fYour old life proficiency became §a
+品嚐新料理|New food tasted
+吃料理|Ate food
+§7今天這道料理吃膩了，明天才有經驗|§7You are tired of this food today; it gives XP again tomorrow
+§7再等|§7Wait
+秒才能上菜|s before serving again
+上菜|served
+上菜給|Served
+位隊友|allies
+§a已上菜給|§aServed
+位隊友§7 (今天這道沒有經驗了)|allies§7 (no more XP from this food today)
+§f升級了！現在是 §aLv.|§fleveled up! Now §aLv.
+護甲、保護附魔 (含體質給的護甲)|Armor & Protection (incl. VIT armor)
+主職的最後減傷|Class final reduction
+裝備超過等級上限，打折|Gear above level limit, reduced
+飾品加的血太多，打折|Too much trinket health, reduced
+疾跑|Sprinting
+原版效果|Vanilla effect
+的效果|effect
+低等級槍械調整|Low-level gun adjustment
+附魔 (鋒利之類)|Enchantments (Sharpness etc.)
+武器超過等級上限，打折|Weapon above level limit, reduced
+近戰傷害 (屬性點的部分)|Melee damage (from stats)
+近戰傷害 (職業、種族、熟練)|Melee damage (class, race, skill)
+打中時的加傷|On-hit bonus
+飾品打中時的加傷|Trinket on-hit bonus
+武器防具打中時的加傷|Weapon & armor on-hit bonus
+飾品、武器打中時的加傷|Trinket & weapon on-hit bonus
+不能邀請自己|You cannot invite yourself
+只有隊長可以邀請|Only the leader can invite
+隊伍已滿 (|Party is full (
+已經有隊伍了|is already in a party
+已經邀請過了，等對方回覆|Already invited; wait for a reply
+對方正在考慮別人的邀請，晚點再試|They are considering another invite; try again later
+§a已邀請|§aInvited
+§7 (60 秒內有效)|§7 (valid for 60 s)
+§6[組隊] §f|§6[Party] §f
+§6[組隊]|§6[Party]
+§a[接受]|§a[Accept]
+§c[拒絕]|§c[Decline]
+沒有有效的組隊邀請|No valid party invite
+已經離線|is offline
+你已經有隊伍了|You are already in a party
+對方已經不是隊長|They are no longer the leader
+加入隊伍|joined the party
+沒有組隊邀請|No party invite
+拒絕了邀請|declined the invite
+§7已拒絕|§7Declined
+你沒有隊伍|You are not in a party
+§7已離開隊伍|§7You left the party
+離開隊伍|left the party
+踢人|kick members
+§c你被移出隊伍|§cYou were removed from the party
+被移出隊伍|was removed from the party
+隊伍裡沒有|Not in the party:
+§7隊伍已解散|§7The party was disbanded
+切換友傷|toggle friendly fire
+§c友傷已開啟，隊友會互相打到|§cFriendly fire is on; allies can hurt each other
+§a友傷已關閉，隊友打不到彼此|§aFriendly fire is off; allies cannot hurt each other
+切換經驗分法|change XP sharing
+§f經驗分法改為：§e|§fXP sharing set to: §e
+平均分|Even split
+照傷害分|By damage
+% 平均分，其餘照傷害|% even, the rest by damage
+轉讓隊長|transfer leadership
+成為隊長|is now the leader
+歸零傷害表|reset the damage table
+§7傷害總表已歸零|§7Damage table reset
+只有隊長可以|Only the leader can
+，隊伍解散|, party disbanded
+§6[RPG] §e升級！§f你現在是 §aLv.|§6[RPG] §eLevel up! §fYou are now §aLv.
+§f，剩餘屬性點 §b|§f, stat points left: §b
+§f (按 O 開啟面板)|§f (press O to open the panel)
+熟練度提升至 Lv.|proficiency reached Lv.
+§6[RPG] §f已更新到 2.0：職業改成§a主職＋副職§f，免費重選一次。|§6[RPG] §fUpdated to 2.0: you now have a §aclass and a job§f, with one free re-pick.
+屬性點退還 §b|Stat points refunded: §b
+§f 點，等級與熟練度都保留。請按 §aO§f 開始選擇|§f. Level and proficiency are kept. Press §aO§f to choose
+§6[RPG] §f伺服器沒有開放「|§6[RPG] §fThis server does not offer "
+」，請按 §aO§f 免費重選主職|"; press §aO§f to re-pick your class for free
+智力|INT
+靈巧|DEX
+目前用不到，已退還 §b|is not used right now, refunded §b
+§f 點|§f points
+§6[RPG] §f種族：§a|§6[RPG] §fRace: §a
+§6[RPG] §f主職：§a|§6[RPG] §fClass: §a
+§6[RPG] §f副職專精：§a|§6[RPG] §fJob focus: §a
+空手或拿工具，沒有近戰傷害加成|Empty hand or tool: no melee bonus
+生活|Life
+力量|STR
+敏捷|AGI
+體質|VIT
+人類|Human
+精靈|Elf
+矮人|Dwarf
+惡魔|Demon
+獸人|Orc
+天使|Angel
+戰士|Warrior
+刺客|Assassin
+守護者|Guardian
+牧師|Priest
+廚師|Chef
+礦工|Miner
+農夫|Farmer
+漁夫|Fisher
+血量|Health
+防禦|Defense
+速度|Speed
+冒險目標|Goals
+開始冒險|Getting Started
+種族與主職|Races & Classes
+配點與熟練|Stats & Skills
+怪物與 Boss|Mobs & Bosses
+裝備與飾品|Gear & Trinkets
+按鍵與指令|Keys & Commands
+冒險手冊|Handbook
+§7玩法說明與目標|§7How to play, and goals
+第一次進遊戲送冒險手冊|Give the handbook on first join
+返回|Back
+闔上|Close
+第一步：按|1. Press
+照著做，很快就上手|Follow these to learn the basics
+選好種族、主職與副職專精|Choose a race, class and job focus
+用掉第一個屬性點|Spend your first stat point
+升到 10 級|Reach level 10
+升到 30 級|Reach level 30
+任一熟練度練到 10 級|Get any skill to level 10
+任一副職練到 10 級|Get any job to level 10
+品嚐 10 種料理|Taste 10 different foods
+加入一支隊伍|Join a party
+升到最高等級|Reach the level cap
+還想挑戰更多|Want more?
+按 L 打開成就頁，裡面有更多目標，還有每個主職專屬的挑戰。|Press L for the advancements page: more goals, plus challenges for each class.
+三步開始|Three steps
+打開角色面板。|to open the character panel.
+第二步：選種族、主職和副職專精。三頁都能先看，按下「確定，開始冒險」才會定下來。|2. Choose a race, a class and a job focus. Look through all three pages first; nothing is final until you press "Confirm & start".
+第三步：出去打怪！打怪會升級，升級會拿到屬性點。|3. Go fight! Kills give XP, and every level gives stat points.
+面板有什麼|What is in the panel
+屬性：分配點數。整體：看你所有的加成從哪裡來。|Stats: spend points. Overview: see where every bonus comes from.
+主職、副職：看能力和下一個解鎖的等級。熟練：武器用得越多越強。隊伍：找朋友一起打。|Class and Jobs: abilities and the next unlock. Skills: weapons get stronger with use. Party: play with friends.
+選錯了也不用重開，用重製券就能重選。|Picked the wrong one? A reset ticket lets you choose again.
+法師要安裝鐵魔法或新生魔藝才會出現。|Mage needs Iron's Spells 'n Spellbooks or Ars Nouveau.
+神槍手要安裝 TaC Zero 才會出現。|Gunner needs Timeless and Classics Zero.
+主職的能力會隨等級自動解鎖，打開面板的主職頁就看得到。|Class abilities unlock by level. See them on the Class page.
+每 1 點的效果|Effect per point
+同一種屬性點太多，後面的傷害加成會變少，可以分一些給別的屬性。|Too many points in one stat give less extra damage, so spread some around.
+熟練度|Weapon skill
+用哪一類武器打怪，那一類的熟練度就會上升，傷害也跟著提高。換武器不會歸零。|Fighting with a weapon type raises that skill and its damage. Switching weapons does not reset it.
+四個都能練|Train all four
+專精的副職最高|Your focus job can reach level
+級，其他的最高|; the others stop at level
+級。|.
+自己放的礦石、用絲綢之觸挖的礦不算經驗。|Placed ore and Silk Touch mining give no XP.
+看清楚等級再打|Check the level first
+怪物頭上的 [Lv.] 就是牠的等級。等級比你高的怪，你打牠比較不痛，牠打你比較痛。|The [Lv.] above a mob is its level. Against higher levels you deal less and take more.
+菁英怪和 Boss 比一般怪更強，建議找隊友一起打。|Elites and Bosses are much stronger than normal mobs. Bring a party.
+練習|Practice
+用羊毛、木棒和乾草捆可以做訓練假人。右鍵能調等級和裝備，打牠會顯示每一下和每秒的傷害。|Craft a training dummy from wool, sticks and a hay bale. Right-click it to set level and gear; hit it to see damage per hit and per second.
+一起打比較快|Better together
+在面板的隊伍頁邀請線上玩家，最多|Invite online players on the Party page, up to
+人。|players.
+同一個維度、|Allies in the same dimension within 
+格內的隊友會一起分經驗，人越多總經驗越高。|blocks share XP, and more members means more total XP.
+隊長可以開關友傷、改經驗分法、踢人和轉讓隊長。|The leader can toggle friendly fire, change XP sharing, kick members and pass on leadership.
+分工|Roles
+守護者會幫附近的隊友扛傷害。|Guardians take damage for nearby allies.
+牧師戰鬥中會自動補附近的隊友。|Priests heal nearby allies automatically in combat.
+廚師 30 級後，蹲下右鍵可以把料理的效果分給隊友。|From level 30, Chefs can sneak + right-click to share food effects with allies.
+打完 Boss，隊伍頁的傷害總表會列出每個人的傷害。|After a Boss fight, the Party page lists everyone's damage.
+任何裝備都能穿。超過你目前等級太多的裝備只會發揮一部分，升級後就會慢慢發揮全力。|You can wear anything. Gear far above your level only works partly, and reaches full power as you level up.
+其他模組的飾品會讓你變強，但全部加起來有上限，戴再多也不會無限疊。沒戴也不會吃虧。|Trinkets from other mods make you stronger, but their total is capped, so stacking has a limit. You are not punished for wearing none.
+想知道哪件裝備加了多少，打開面板的整體頁，把滑鼠放在數字上。|To see what each item adds, open the Overview page and hover a number.
+重製券|Reset tickets
+經驗加倍券|XP Boost Tickets
+種族、主職、屬性點各有一種重製券，右鍵使用。等級和熟練度都會保留。|There is one each for race, class and stats. Right-click to use; level and skills are kept.
+右鍵使用，30 分鐘內經驗加倍。同時用好幾種時，只有倍率最高的會倒數。|Right-click for 30 minutes of extra XP. With several active, only the highest counts down.
+這些券可以合成，也可能在寶箱裡找到，要看伺服器的設定。|Tickets can be crafted or found in chests, depending on server settings.
+這本手冊|This handbook
+弄丟了可以用一本書和一顆青金石再做一本，或直接從角色面板打開。|Lost it? Craft another from a book and lapis lazuli, or open it from the character panel.
+按鍵|Keys
+角色面板|Character panel
+成就與挑戰|Advancements & challenges
+指令|Commands
+邀請玩家組隊|Invite a player
+接受邀請|Accept an invite
+管理介面 (管理員)|Admin screen (admins)
+所有管理指令 (管理員)|All admin commands (admins)
+畫面上的血條和等級條可以搬位置：角色面板左下角的「調整畫面位置」。|You can move the HUD bars: use "Move HUD" at the bottom left of the character panel.
+，|, 
+。|. 
+：|: 
+；|; 
+、|, 
+（| (
+）|) 
+「|"
+」|"
+！|! 
+？|? 
+～|~
+＋|+
+　|  
+％|%

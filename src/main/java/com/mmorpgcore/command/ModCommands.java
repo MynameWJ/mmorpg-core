@@ -123,7 +123,7 @@ public final class ModCommands {
 
         event.getDispatcher().register(Commands.literal("rpg")
                 .executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> Component.literal(
+                    ctx.getSource().sendSuccess(() -> com.mmorpgcore.util.Tr.to(ctx.getSource(), 
                             "§6[RPG] §f按 O 開啟角色面板。管理員可用 §e/rpg admin§f 與 §e/rpg reload"), false);
                     return 1;
                 })
@@ -165,11 +165,11 @@ public final class ModCommands {
             if (MaidService.isMaid(e)) targets.add((Mob) e);
         }
         if (targets.isEmpty()) {
-            ctx.getSource().sendFailure(Component.literal("選到的生物裡沒有女僕，或女僕等級功能已關閉"));
+            ctx.getSource().sendFailure(com.mmorpgcore.util.Tr.to(ctx.getSource(), "選到的生物裡沒有女僕，或女僕等級功能已關閉"));
             return 0;
         }
         targets.forEach(action);
-        ctx.getSource().sendSuccess(() -> Component.literal("§6[RPG] §f" + targets.size() + " 隻女僕" + done), true);
+        ctx.getSource().sendSuccess(() -> com.mmorpgcore.util.Tr.to(ctx.getSource(), "§6[RPG] §f" + targets.size() + " 隻女僕" + done), true);
         return targets.size();
     }
 
@@ -221,10 +221,10 @@ public final class ModCommands {
         return raw.replaceAll("\\s*\\n\\s*", " ");
     }
 
-    private static Component line(String text, String command) {
-        return Component.literal(text).withStyle(st -> st
+    private static Component line(CommandSourceStack src, String text, String command) {
+        return com.mmorpgcore.util.Tr.to(src, text).withStyle(st -> st
                 .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, command))
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("點一下填入指令"))));
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, com.mmorpgcore.util.Tr.to(src, "點一下填入指令"))));
     }
 
     private static int help(CommandSourceStack src) {
@@ -238,36 +238,36 @@ public final class ModCommands {
                 {"setlevel ", "設定玩家等級"}, {"addxp ", "給玩家經驗"},
                 {"setjob ", "設定副職等級 (CHEF 廚師、MINER 礦工、FARMER 農夫、FISHER 漁夫)"}, {"reset ", "重置玩家角色"},
                 {"maid @e[type=touhou_little_maid:maid,limit=1,sort=nearest] ", "最近的女僕：setlevel / addxp / reroll (重骰資質)"}};
-        src.sendSuccess(() -> Component.literal("§6[RPG] 管理指令 §7(點一下可填入，改完立刻生效並存檔)"), false);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] 管理指令 §7(點一下可填入，改完立刻生效並存檔)"), false);
         for (String[] r : rows) {
-            src.sendSuccess(() -> line("§e/rpg admin " + r[0].trim() + " §7- " + r[1], "/rpg admin " + r[0]), false);
+            src.sendSuccess(() -> line(src, "§e/rpg admin " + r[0].trim() + " §7- " + r[1], "/rpg admin " + r[0]), false);
         }
-        src.sendSuccess(() -> line("§e/rpg reload §7- 手動改完設定檔後重新讀取", "/rpg reload"), false);
+        src.sendSuccess(() -> line(src, "§e/rpg reload §7- 手動改完設定檔後重新讀取", "/rpg reload"), false);
         return 1;
     }
 
     private static int showDifficulty(CommandSourceStack src) {
         ConfigFile f = ConfigManager.view(true);
         double player = Math.max(0.05D, f.getDouble("difficulty", "player", 0.8D));
-        src.sendSuccess(() -> Component.literal("§6[RPG] 目前難度 §7(1.0 = 原版手感)"), false);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] 目前難度 §7(1.0 = 原版手感)"), false);
         String[] names = {"玩家", "一般怪", "菁英", "Boss"};
         for (int i = 0; i < GRADES.length; i++) {
             String g = GRADES[i];
             double v = f.getDouble("difficulty", g, 1.0D);
             String text = "§e" + names[i] + " §f" + v
                     + (i == 0 ? "" : String.format(" §7→ 血量與傷害 x%.2f (另加等級成長)", v / player));
-            src.sendSuccess(() -> line(text, "/rpg admin difficulty " + g + " "), false);
+            src.sendSuccess(() -> line(src, text, "/rpg admin difficulty " + g + " "), false);
         }
         double sup = f.getDouble("difficulty", "suppression_per_level", 0.0165D) * 100.0D;
-        src.sendSuccess(() -> line(String.format("§e等級壓制 §f每級 %.2f%%", sup), "/rpg admin suppression "), false);
+        src.sendSuccess(() -> line(src, String.format("§e等級壓制 §f每級 %.2f%%", sup), "/rpg admin suppression "), false);
         return 1;
     }
 
     private static int listSections(CommandSourceStack src, boolean mob) {
         String command = "/rpg admin list " + (mob ? "mob " : "setting ");
-        src.sendSuccess(() -> Component.literal("§6[RPG] " + (mob ? "怪物" : "玩家") + "設定的分類 §7(點一下展開)"), false);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] " + (mob ? "怪物" : "玩家") + "設定的分類 §7(點一下展開)"), false);
         for (String sec : ConfigManager.view(mob).sections()) {
-            src.sendSuccess(() -> Component.literal("§e[" + sec + "]").withStyle(st -> st.withClickEvent(new ClickEvent(
+            src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§e[" + sec + "]").withStyle(st -> st.withClickEvent(new ClickEvent(
                     ClickEvent.Action.RUN_COMMAND, command + StringArgumentType.escapeIfRequired(sec)))), false);
         }
         return 1;
@@ -276,12 +276,12 @@ public final class ModCommands {
     private static int listKeys(CommandSourceStack src, boolean mob, String section) {
         Map<String, String> keys = ConfigManager.view(mob).section(section);
         if (keys.isEmpty()) {
-            src.sendFailure(Component.literal("找不到分類 [" + section + "]"));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "找不到分類 [" + section + "]"));
             return 0;
         }
         String prefix = "/rpg admin set " + (mob ? "mob " : "setting ") + StringArgumentType.escapeIfRequired(section) + " ";
-        src.sendSuccess(() -> Component.literal("§6[" + section + "] §7(點一下修改)"), false);
-        keys.forEach((k, v) -> src.sendSuccess(() -> line("§e" + k + " §f= " + flat(v),
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[" + section + "] §7(點一下修改)"), false);
+        keys.forEach((k, v) -> src.sendSuccess(() -> line(src, "§e" + k + " §f= " + flat(v),
                 prefix + StringArgumentType.escapeIfRequired(k) + " "), false));
         return 1;
     }
@@ -289,10 +289,10 @@ public final class ModCommands {
     private static int get(CommandSourceStack src, boolean mob, String section, String key) {
         String raw = ConfigManager.view(mob).getRaw(section, key);
         if (raw == null) {
-            src.sendFailure(Component.literal("找不到設定 [" + section + "] " + key));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "找不到設定 [" + section + "] " + key));
             return 0;
         }
-        src.sendSuccess(() -> Component.literal("§e[" + section + "] " + key + " §f= " + flat(raw)), false);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§e[" + section + "] " + key + " §f= " + flat(raw)), false);
         return 1;
     }
 
@@ -303,14 +303,14 @@ public final class ModCommands {
         try {
             after = ConfigManager.edit(mob, section, key, value);
         } catch (IllegalArgumentException e) {
-            src.sendFailure(Component.literal("沒有修改：" + e.getMessage()));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "沒有修改：" + e.getMessage()));
             return 0;
         } catch (IOException e) {
-            src.sendFailure(Component.literal("無法寫入設定檔：" + e.getMessage()));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "無法寫入設定檔：" + e.getMessage()));
             return 0;
         }
         applyAll(src);
-        src.sendSuccess(() -> Component.literal("§6[RPG] §e[" + section + "] " + key + " §7" + flat(String.valueOf(before))
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] §e[" + section + "] " + key + " §7" + flat(String.valueOf(before))
                 + " §f→ §a" + flat(after)), true);
         return 1;
     }
@@ -339,7 +339,7 @@ public final class ModCommands {
             int count = done;
             CommandSourceStack src = player.createCommandSourceStack();
             applyAll(src);
-            src.sendSuccess(() -> Component.literal("§6[RPG] §f已用管理介面修改 " + count + " 項設定"), true);
+            src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] §f已用管理介面修改 " + count + " 項設定"), true);
         }
         String text = (done > 0 ? "§a已套用 " + done + " 項" : "") + (error.isEmpty() ? "" : (done > 0 ? "，" : "") + "§c沒有修改 " + error);
         sendPanel(player, text.length() > 300 ? text.substring(0, 300) : text, false);
@@ -348,7 +348,7 @@ public final class ModCommands {
     private static int setTier(CommandSourceStack src, String id, String tier) {
         ConfigFile f = ConfigManager.view(true);
         if (f.getRaw("mob_enabled", id) == null) {
-            src.sendFailure(Component.literal(id + " 不是可以擁有等級的生物"));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, id + " 不是可以擁有等級的生物"));
             return 0;
         }
         try {
@@ -362,7 +362,7 @@ public final class ModCommands {
                 }
             }
         } catch (IOException | IllegalArgumentException e) {
-            src.sendFailure(Component.literal("修改失敗：" + e.getMessage()));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "修改失敗：" + e.getMessage()));
             return 0;
         }
         applyAll(src);
@@ -372,7 +372,7 @@ public final class ModCommands {
             case "off" -> "沒有等級 (維持原版)";
             default -> "一般怪";
         };
-        src.sendSuccess(() -> Component.literal("§6[RPG] §f已將 §e" + id + " §f設為 §a" + name), true);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "§6[RPG] §f已將 §e" + id + " §f設為 §a" + name), true);
         return 1;
     }
 
@@ -392,7 +392,7 @@ public final class ModCommands {
     private static int setLevel(CommandSourceStack src, ServerPlayer target, int level) {
         RpgService.setLevel(target, level);
         PlayerRpgData d = RpgService.data(target);
-        src.sendSuccess(() -> Component.literal("已將 " + target.getName().getString()
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "已將 " + target.getName().getString()
                 + " 的等級設為 " + d.getLevel() + "，剩餘屬性點 " + d.getStatusPoints()), true);
         return 1;
     }
@@ -401,7 +401,7 @@ public final class ModCommands {
         String id = job.toUpperCase(java.util.Locale.ROOT);
         RpgSetting s = RpgSetting.get();
         if (!com.mmorpgcore.util.RpgRules.JOBS.contains(id)) {
-            src.sendFailure(Component.literal("沒有這個副職：" + job + "，可用 " + String.join("、", com.mmorpgcore.util.RpgRules.JOBS)));
+            src.sendFailure(com.mmorpgcore.util.Tr.to(src, "沒有這個副職：" + job + "，可用 " + String.join("、", com.mmorpgcore.util.RpgRules.JOBS)));
             return 0;
         }
         PlayerRpgData d = RpgService.data(target);
@@ -409,7 +409,7 @@ public final class ModCommands {
         AttributeUpdater.reapply(target);
         RpgSync.sync(target);
         int now = s.jobLevel(d, id);
-        src.sendSuccess(() -> Component.literal("已將 " + target.getName().getString() + " 的" + s.jobName(id) + "設為 Lv." + now
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "已將 " + target.getName().getString() + " 的" + s.jobName(id) + "設為 Lv." + now
                 + (now < level ? id.equals(d.getFocus()) ? " (已到上限)" : " (不是專精，最高 " + s.jobOtherMax() + " 級)" : "")), true);
         return 1;
     }
@@ -420,7 +420,7 @@ public final class ModCommands {
         PlayerRpgData d = RpgService.data(target);
         RpgSetting s = RpgSetting.get();
         double need = s.requiredXp(d.getPlayerClass(), d.getLevel());
-        src.sendSuccess(() -> Component.literal(String.format("已給予 %s %.1f 點經驗 (目前 Lv.%d，%.1f / %.0f)",
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, String.format("已給予 %s %.1f 點經驗 (目前 Lv.%d，%.1f / %.0f)",
                 target.getName().getString(), amount, d.getLevel(), d.getXp(), need)), true);
         return 1;
     }
@@ -430,15 +430,15 @@ public final class ModCommands {
         d.resetIdentity(); // 種族、主職、副職、配點 (退還所有點數)、美食圖鑑
         AttributeUpdater.reapply(target);
         RpgSync.sync(target);
-        src.sendSuccess(() -> Component.literal("已重置 " + target.getName().getString()
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "已重置 " + target.getName().getString()
                 + " 的種族、主職、副職、配點與美食圖鑑 (點數已退還: " + d.getStatusPoints() + ")"), true);
-        target.sendSystemMessage(Component.literal("§6[RPG] §f你的角色已被重置，請按 O 重新創角。"));
+        target.sendSystemMessage(com.mmorpgcore.util.Tr.to(target, "§6[RPG] §f你的角色已被重置，請按 O 重新創角。"));
         return 1;
     }
 
     private static int reload(CommandSourceStack src) {
         applyAll(src);
-        src.sendSuccess(() -> Component.literal("已重新載入 MMORPG Core 設定，玩家與附近的怪物都已套用。"), true);
+        src.sendSuccess(() -> com.mmorpgcore.util.Tr.to(src, "已重新載入 MMORPG Core 設定，玩家與附近的怪物都已套用。"), true);
         return 1;
     }
 }
