@@ -17,7 +17,7 @@ By [@MynameWJ](https://github.com/MynameWJ) · co-created with [@claude](https:/
 | **Needs** | [Iron's Spells 'n Spellbooks](https://github.com/iron431/irons-spells-n-spellbooks) | [TaCZ](https://github.com/MCModderAnchor/TACZ) |
 | **Grows with** | INT: more mana, faster regen, stronger spells | DEX and AGI, plus ranged proficiency |
 | **Class abilities** | Extra mana and regen, kills give mana back | Stronger guns, hits can return ammo, kills refill part of the magazine |
-| **Balance** | Spells follow your level, so an early lucky spell cannot wipe out everything | Guns are compared with others of the same type, so a good gun stays good without breaking the game |
+| **Balance** | Spells follow your level, so an early lucky spell should not wipe out everything | Guns are compared with others of the same type, so a good gun should stay good without breaking the game |
 
 Both mods are optional. Without them the other five classes still work.
 
@@ -29,7 +29,7 @@ Both mods are optional. Without them the other five classes still work.
 - **Stats and proficiency** – 5 stats to spend points on, plus melee / ranged / magic skill that grows as you fight.
 - **Mob levels** – mobs scale with nearby players or with distance from spawn. Normal, elite and Boss mobs have separate difficulty.
 - **Parties** – shared XP, friendly-fire switch, HUD health bars and a Boss damage table.
-- **Fair gear and trinkets** – gear above your level is reduced instead of locked. Trinkets from other mods make you stronger, but stacking them cannot break the game. Players without trinkets are not affected.
+- **Fair gear and trinkets** – gear above your level is reduced instead of locked. Trinkets from other mods make you stronger, but stacking them should not break the game. Unusual mods may still slip through. Players without trinkets should not notice these limits.
 - **Adventurer's Handbook** – every new player gets a book with a starter checklist and a short guide. It also opens from the `?` button on the character panel.
 - **Training dummy** – shows damage per hit and per second, for normal mobs or Bosses.
 - **Everything is configurable** in game with `/rpg admin`, no file editing needed.
